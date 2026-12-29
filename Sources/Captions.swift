@@ -3,7 +3,7 @@ import CoreImage
 import CoreText
 
 enum CaptionStyle: String, CaseIterable, Identifiable {
-    case off = "Off", box = "Box", gold = "Gold", outline = "Outline"
+    case off = "Off", box = "Box", sunset = "Sunset", gold = "Gold", neon = "Neon", outline = "Outline"
     var id: String { rawValue }
 }
 
@@ -12,6 +12,18 @@ struct Caption: Sendable {
     let start: Double
     let end: Double
     let image: CIImage
+
+    /// The picture at `time`: it rises and fades in over the first 0.18 s.
+    func image(at time: Double) -> CIImage {
+        let progress = min(max((time - start) / 0.18, 0), 1)
+        guard progress < 1 else { return image }
+        let eased = 1 - pow(1 - progress, 3)
+        return image
+            .transformed(by: .init(translationX: 0, y: -40 * (1 - eased)))
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: eased),
+            ])
+    }
 }
 
 @MainActor
@@ -57,9 +69,8 @@ enum Captions {
         repeat {
             let font = NSFontManager.shared.font(withFamily: family, traits: .boldFontMask, weight: 9, size: size)
                 ?? .boldSystemFont(ofSize: size)
-            let color = style == .gold ? NSColor(srgbRed: 1, green: 0.82, blue: 0.25, alpha: 1) : .white
             text1 = NSAttributedString(string: text, attributes: [
-                .font: font, .foregroundColor: color, .paragraphStyle: paragraph,
+                .font: font, .foregroundColor: NSColor.white, .paragraphStyle: paragraph,
             ])
             fitted = CTFramesetterSuggestFrameSizeWithConstraints(
                 CTFramesetterCreateWithAttributedString(text1), CFRange(), nil,
@@ -68,6 +79,7 @@ enum Captions {
         } while fitted.height > (size + 4) * 5.2 && size >= 36
 
         let textSize = CGSize(width: ceil(fitted.width) + 2, height: ceil(fitted.height) + 4)
+        // Extra room around the text for panels, shadows and glows.
         let canvas = CGSize(width: width, height: textSize.height + padding * 2)
         guard let context = CGContext(
             data: nil, width: Int(canvas.width), height: Int(canvas.height), bitsPerComponent: 8,
@@ -83,26 +95,75 @@ enum Captions {
             CTFrameDraw(frame, context)
         }
 
-        switch style {
-        case .off:
-            return nil
-        case .box:
-            context.setFillColor(CGColor(srgbRed: 0.05, green: 0.05, blue: 0.07, alpha: 0.78))
-            context.addPath(CGPath(roundedRect: textRect.insetBy(dx: -padding, dy: -24),
-                                   cornerWidth: 32, cornerHeight: 32, transform: nil))
-            context.fillPath()
-        case .gold:
-            context.setShadow(offset: CGSize(width: 0, height: -6), blur: 18,
-                              color: CGColor(gray: 0, alpha: 0.95))
-        case .outline:
-            // A wide black stroke first, then the fill on top of it.
+        func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
+            CGColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+        }
+        func gradient(_ colors: [UInt32], from: CGPoint, to: CGPoint) {
+            guard let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                                            colors: colors.map { color($0) } as CFArray, locations: nil)
+            else { return }
+            context.drawLinearGradient(gradient, start: from, end: to,
+                                       options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        }
+        func outline(_ strokeWidth: CGFloat, _ strokeColor: NSColor) {
             let stroke = NSMutableAttributedString(attributedString: text1)
-            stroke.addAttributes([.strokeColor: NSColor.black, .strokeWidth: 16],
+            stroke.addAttributes([.strokeColor: strokeColor, .strokeWidth: strokeWidth],
                                  range: NSRange(location: 0, length: stroke.length))
             context.setLineJoin(.round)
             draw(stroke)
         }
-        draw(text1)
+        let panel = textRect.insetBy(dx: -padding, dy: -24)
+        let panelPath = CGPath(roundedRect: panel, cornerWidth: 36, cornerHeight: 36, transform: nil)
+
+        switch style {
+        case .off:
+            return nil
+        case .box:
+            context.setFillColor(color(0x0D0D12, 0.78))
+            context.addPath(panelPath)
+            context.fillPath()
+            draw(text1)
+        case .sunset:
+            // A violet-to-orange pill that floats over a soft shadow.
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 0, height: -8), blur: 14, color: color(0, 0.5))
+            context.setFillColor(color(0x7B2FF7))
+            context.addPath(panelPath)
+            context.fillPath()
+            context.restoreGState()
+            context.saveGState()
+            context.addPath(panelPath)
+            context.clip()
+            gradient([0x7B2FF7, 0xF72585, 0xFF8A00], from: CGPoint(x: panel.minX, y: panel.maxY),
+                     to: CGPoint(x: panel.maxX, y: panel.minY))
+            context.restoreGState()
+            draw(text1)
+        case .gold:
+            // A dark rim, then the letters filled with a metallic gradient.
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 0, height: -8), blur: 14, color: color(0, 0.9))
+            outline(12, NSColor(srgbRed: 0.22, green: 0.12, blue: 0, alpha: 1))
+            context.restoreGState()
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            draw(text1)
+            context.setBlendMode(.sourceIn)
+            gradient([0xFFF6C2, 0xFFD23F, 0xE08A00], from: CGPoint(x: 0, y: textRect.maxY),
+                     to: CGPoint(x: 0, y: textRect.minY))
+            context.endTransparencyLayer()
+        case .neon:
+            context.saveGState()
+            context.setShadow(offset: .zero, blur: 12, color: color(0, 1))
+            outline(10, NSColor(srgbRed: 0, green: 0.12, blue: 0.2, alpha: 1))
+            context.setShadow(offset: .zero, blur: 34, color: color(0x00E5FF))
+            draw(text1)
+            draw(text1)
+            context.restoreGState()
+        case .outline:
+            // A wide black stroke first, then the fill on top of it.
+            outline(16, .black)
+            draw(text1)
+        }
 
         guard let cgImage = context.makeImage() else { return nil }
         // The top sits just below a fitted 16:9 frame, so long lines grow downwards

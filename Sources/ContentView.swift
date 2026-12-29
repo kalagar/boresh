@@ -258,7 +258,8 @@ struct ContentView: View {
                 Picker("Captions", selection: $model.captionStyle) {
                     ForEach(CaptionStyle.allCases) { Text($0.rawValue).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
+                .buttonStyle(.bordered)
                 Picker("Font", selection: $model.captionFamily) {
                     ForEach(Captions.fontFamilies, id: \.self) { Text($0).tag($0) }
                 }

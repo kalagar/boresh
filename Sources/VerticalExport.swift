@@ -32,7 +32,7 @@ enum VerticalExport {
                 // Composition time is the time in the source video.
                 let time = request.compositionTime.seconds
                 if let caption = captions.last(where: { $0.start <= time && time < $0.end }) {
-                    picture = caption.image.composited(over: picture)
+                    picture = caption.image(at: time).composited(over: picture)
                 }
                 request.finish(with: picture, context: nil)
             })
