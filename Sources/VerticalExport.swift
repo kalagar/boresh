@@ -1,0 +1,55 @@
+@preconcurrency import AVFoundation
+import CoreImage
+
+enum VerticalExport {
+    static let size = CGSize(width: 1080, height: 1920)
+
+    /// Writes `start..<end` of `source` as 1080x1920 MP4: the whole frame,
+    /// centred over a blurred, zoomed copy of itself.
+    static func export(source: URL, start: Double, end: Double, to destination: URL) async throws {
+        let asset = AVURLAsset(url: source)
+        let composition = try await AVMutableVideoComposition.videoComposition(
+            with: asset,
+            applyingCIFiltersWithHandler: { request in
+                request.finish(with: frame(request.sourceImage), context: nil)
+            })
+        composition.renderSize = size
+
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality)
+        else { throw BoreshError("This video cannot be exported.") }
+        session.videoComposition = composition
+        session.timeRange = CMTimeRange(
+            start: CMTime(seconds: start, preferredTimescale: 600),
+            end: CMTime(seconds: end, preferredTimescale: 600))
+
+        // Export beside the target first, so a failure keeps the old file.
+        let partial = destination.deletingLastPathComponent()
+            .appending(path: ".boresh-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: partial) }
+        try await session.export(to: partial, as: .mp4)
+        if FileManager.default.fileExists(atPath: destination.path) {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: partial)
+        } else {
+            try FileManager.default.moveItem(at: partial, to: destination)
+        }
+    }
+
+    private static func frame(_ image: CIImage) -> CIImage {
+        let canvas = CGRect(origin: .zero, size: size)
+        let source = image.extent
+
+        func scaled(_ scale: CGFloat) -> CIImage {
+            image
+                .transformed(by: .init(translationX: -source.midX, y: -source.midY))
+                .transformed(by: .init(scaleX: scale, y: scale))
+                .transformed(by: .init(translationX: canvas.midX, y: canvas.midY))
+        }
+
+        let fill = max(size.width / source.width, size.height / source.height)
+        let fit = min(size.width / source.width, size.height / source.height)
+        let background = scaled(fill).clampedToExtent()
+            .applyingGaussianBlur(sigma: 30)
+            .cropped(to: canvas)
+        return scaled(fit).composited(over: background).cropped(to: canvas)
+    }
+}

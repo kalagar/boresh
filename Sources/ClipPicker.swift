@@ -1,0 +1,80 @@
+import Foundation
+
+struct Clip: Identifiable, Equatable {
+    let id = UUID()
+    var start: Double
+    var end: Double
+    var title: String
+    var reason: String
+}
+
+struct BoreshError: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+enum ClipPicker {
+    private struct Answer: Decodable {
+        struct Item: Decodable {
+            let start, end, title, reason: String
+        }
+        let clips: [Item]
+    }
+
+    /// Codex output is untrusted: drop clips that do not fit inside the video.
+    static func decode(_ data: Data, duration: Double) throws -> [Clip] {
+        try JSONDecoder().decode(Answer.self, from: data).clips.compactMap { item in
+            guard let start = Transcript.seconds(item.start),
+                  let end = Transcript.seconds(item.end),
+                  start < end, start < duration else { return nil }
+            return Clip(start: start, end: min(end, duration), title: item.title, reason: item.reason)
+        }
+    }
+
+    /// Sends the prompt and transcript to the local `codex` CLI.
+    static func pick(transcript: String, duration: Double) async throws -> [Clip] {
+        guard let prompt = Bundle.main.url(forResource: "prompt", withExtension: "md"),
+              let schema = Bundle.main.url(forResource: "schema", withExtension: "json")
+        else { throw BoreshError("The prompt files are missing from the app.") }
+
+        let dir = FileManager.default.temporaryDirectory
+            .appending(path: "boresh-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let input = dir.appending(path: "input.txt")
+        let output = dir.appending(path: "clips.json")
+        let log = dir.appending(path: "codex.log")
+        try (String(contentsOf: prompt, encoding: .utf8) + transcript)
+            .write(to: input, atomically: true, encoding: .utf8)
+        _ = FileManager.default.createFile(atPath: log.path, contents: nil)
+
+        let process = Process()
+        // A login shell, because apps opened from Finder do not inherit your PATH.
+        process.executableURL = URL(filePath: "/bin/zsh")
+        process.arguments = [
+            "-lc",
+            #"exec codex exec --skip-git-repo-check --ephemeral -s read-only --output-schema "$1" -o "$2" -"#,
+            "zsh", schema.path, output.path,
+        ]
+        process.currentDirectoryURL = dir
+        // Files instead of pipes, so a long log cannot fill a buffer and stall.
+        process.standardInput = try FileHandle(forReadingFrom: input)
+        let logHandle = try FileHandle(forWritingTo: log)
+        process.standardOutput = logHandle
+        process.standardError = logHandle
+
+        let status: Int32 = try await withCheckedThrowingContinuation { continuation in
+            process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+            do { try process.run() } catch {
+                process.terminationHandler = nil
+                continuation.resume(throwing: error)
+            }
+        }
+        guard status == 0, let data = try? Data(contentsOf: output) else {
+            let tail = (try? String(contentsOf: log, encoding: .utf8))?.suffix(600) ?? ""
+            throw BoreshError("codex failed (exit \(status)).\n\(tail)")
+        }
+        return try decode(data, duration: duration)
+    }
+}

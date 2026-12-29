@@ -20,7 +20,9 @@ milestones are in `README.md`; planning documents go in `_bmad-output/`.
 - Run `xcodegen` after adding, removing or renaming a source file.
 - Verify a change builds:
   `xcodegen -q && xcodebuild -project Boresh.xcodeproj -scheme Boresh -derivedDataPath build -quiet build`
-- There is no test target yet.
+- Test: `xcodegen -q && xcodebuild -project Boresh.xcodeproj -scheme Boresh -derivedDataPath build test`
+- Two tests skip unless set: `TEST_RUNNER_BORESH_SAMPLE_VIDEO=<mp4 path>` (export)
+  and `TEST_RUNNER_BORESH_LIVE_CODEX=1` (calls Codex, uses quota).
 
 ## Known pitfalls
 

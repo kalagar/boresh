@@ -1,0 +1,69 @@
+import AVFoundation
+import XCTest
+
+@testable import Boresh
+
+final class BoreshTests: XCTestCase {
+    func testSeconds() {
+        XCTAssertEqual(Transcript.seconds("23:32"), 1412)
+        XCTAssertEqual(Transcript.seconds("1:02:15"), 3735)
+        XCTAssertEqual(Transcript.seconds("00:00:10,500"), 10.5)
+        for bad in ["23", "23:75", "23:3", "-1:00", "23:32abc", "1:75:00", ""] {
+            XCTAssertNil(Transcript.seconds(bad), bad)
+        }
+    }
+
+    func testParseYouTubeStyleTranscript() {
+        let raw = "\u{FEFF}23:32\r\n\r\n23:32 تمام ویدیو\r\n23:35\r\n\u{200F}23:35 خودتون رو\r\nادامه\r\n"
+        XCTAssertEqual(Transcript.parse(raw, duration: 1500), [
+            Cue(start: 1412, end: 1415, text: "تمام ویدیو"),
+            Cue(start: 1415, end: 1500, text: "خودتون رو ادامه"),
+        ])
+        XCTAssertEqual(Transcript.parse("just some notes", duration: 10), [])
+    }
+
+    func testDecodeDropsClipsOutsideTheVideo() throws {
+        func clip(_ start: String, _ end: String) -> String {
+            #"{"start":"\#(start)","end":"\#(end)","title":"t","first_line":"f","reason":"r"}"#
+        }
+        let json = "{\"clips\":[\(clip("00:10", "01:10")),\(clip("02:00", "01:00")),"
+            + "\(clip("09:00", "10:00")),\(clip("soon", "01:00")),\(clip("01:30", "02:40"))]}"
+        let clips = try ClipPicker.decode(Data(json.utf8), duration: 150)
+        XCTAssertEqual(clips.map { [$0.start, $0.end] }, [[10, 70], [90, 150]])
+    }
+
+    /// Set BORESH_SAMPLE_VIDEO to a video of 5 s or more to run this.
+    func testExportIsVerticalAndTrimmed() async throws {
+        guard let path = ProcessInfo.processInfo.environment["BORESH_SAMPLE_VIDEO"] else {
+            throw XCTSkip("BORESH_SAMPLE_VIDEO is not set")
+        }
+        let output = URL(filePath: path).deletingLastPathComponent().appending(path: "short.mp4")
+        try await VerticalExport.export(source: URL(filePath: path), start: 1, end: 4, to: output)
+        let asset = AVURLAsset(url: output)
+        let duration = try await asset.load(.duration).seconds
+        XCTAssertEqual(duration, 3, accuracy: 0.2)
+        let video = try await asset.loadTracks(withMediaType: .video)
+        let size = try await video[0].load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 1080, height: 1920))
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(audio.count, 1)
+    }
+
+    /// Set BORESH_LIVE_CODEX=1 to call the real codex CLI (uses your quota).
+    func testPickWithRealCodex() async throws {
+        guard ProcessInfo.processInfo.environment["BORESH_LIVE_CODEX"] == "1" else {
+            throw XCTSkip("BORESH_LIVE_CODEX is not set")
+        }
+        let lines = [
+            "Welcome back to the channel.", "Today one mistake cost me a week of work.",
+            "I had no backup of my database.", "I ran a delete without a where clause.",
+            "Every customer row vanished.", "The logs saved me in the end.",
+            "So now I test restores every Friday.", "A backup you never restored is only a hope.",
+        ]
+        let transcript = lines.enumerated()
+            .map { String(format: "%02d:%02d %@", $0.offset * 10 / 60, $0.offset * 10 % 60, $0.element) }
+            .joined(separator: "\n")
+        let clips = try await ClipPicker.pick(transcript: transcript, duration: 80)
+        XCTAssertFalse(clips.isEmpty)
+    }
+}
