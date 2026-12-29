@@ -1,0 +1,8 @@
+.DS_Store
+*.xcodeproj
+build/
+xcuserdata/
+*.mp4
+*.mov
+*.srt
+*.vtt
