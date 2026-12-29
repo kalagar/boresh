@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["clips"],
+  "properties": {
+    "clips": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end", "title", "first_line", "reason"],
+        "properties": {
+          "start": {"type": "string"},
+          "end": {"type": "string"},
+          "title": {"type": "string"},
+          "first_line": {"type": "string"},
+          "reason": {"type": "string"}
+        }
+      }
+    }
+  }
+}
