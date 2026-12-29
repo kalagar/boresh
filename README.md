@@ -1,4 +1,4 @@
-![Boresh](docs/banner.png)
+![The Boresh splash: the app icon turns into the logo](docs/splash.gif)
 
 **Boresh** (برش, "a cut") is a Mac app that turns a long video and its timed
 transcript into ~60 second vertical shorts for YouTube and Instagram. It works
