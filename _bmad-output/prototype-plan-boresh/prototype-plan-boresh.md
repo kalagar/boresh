@@ -38,8 +38,8 @@ clips of 55 to 63 seconds; the owner judged 2 or more worth posting.
 Next, the owner judges the exported vertical videos from the app the same way.
 
 ## Decisions
-- Build from scratch instead of forking an existing clipper; the owner wants to
-  write it.
+- Build from scratch instead of forking an existing clipper.
+- Agents write the code (changed 2026-12-29; earlier the owner was to write it).
 - Reuse `experiments/clip-pick/` (prompt and schema) in the app; it passed.
 - The tested input is not SRT: each line is a start time and text
   (`23:32 ...`). Read this format first; a cue ends where the next one starts.
@@ -49,9 +49,9 @@ Next, the owner judges the exported vertical videos from the app the same way.
   Persian captions, face-aware cropping and SRT/VTT support come later.
 
 ## Build
-A prototype, written by the owner. Agents explain, review and debug; they do not
-write feature code unless asked. It may fake or skip styling, settings and
-error handling beyond a clear failure message. Review depth: `quick`.
+This is a prototype, to build autonomously with `bmad-agent-dev` (`auto` mode).
+It may fake or skip styling, settings and error handling beyond a clear failure
+message. Review depth: `quick`.
 
 Order:
 1. Parse the transcript.

@@ -8,8 +8,7 @@ milestones are in `README.md`; planning documents go in `_bmad-output/`.
 
 ## Policy
 
-- The owner writes the feature code. Explain, review and debug; edit source
-  files only when asked.
+- Agents write the feature code; the owner reviews and tries the result.
 - Do not add third-party dependencies without approval; use Apple frameworks.
 - Never commit videos or real subtitle files.
 - Keep App Sandbox off: the app has to launch the `codex` CLI.
