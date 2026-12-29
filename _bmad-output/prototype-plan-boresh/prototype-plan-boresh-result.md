@@ -14,9 +14,13 @@ baseline_revision: "1c94ffdcb43b2bd7ee5daccd26a68040a1309412"
 | Parse transcript | `Sources/Transcript.swift` | `testSeconds`, `testParseYouTubeStyleTranscript` | passed |
 | Pick with Codex | `Sources/ClipPicker.swift` | `testPickWithRealCodex`, `testDecodeDropsClipsOutsideTheVideo` | passed |
 | Export 1080x1920 | `Sources/VerticalExport.swift` | `testExportIsVerticalAndTrimmed`, one frame viewed | passed |
-| List and preview | `Sources/ContentView.swift`, `Sources/AppModel.swift` | build only | NOT VERIFIED |
+| List and preview | `Sources/ContentView.swift`, `Sources/AppModel.swift` | app run with sample data: selected a clip, pressed play | playhead advanced |
+| Match Stitch design | `Sources/ContentView.swift`, `Sources/Theme.swift` | window screenshot compared | layout and colours match; differences below |
+| File pickers, save panel, Find Clips button in the window | `Sources/AppModel.swift` | none | NOT VERIFIED |
 
-The window is a placeholder until the Google Stitch design is approved.
+Differences from the design: native traffic lights sit higher and use system
+colours; SF Symbols and the system font replace Material Symbols and Inter.
+The design has no empty, busy or error state; those are unreviewed.
 
 ## Review
 Level `low`, two inline passes. One dead guard removed. No other confirmed defect.

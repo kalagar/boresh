@@ -47,8 +47,15 @@ enum VerticalExport {
 
         let fill = max(size.width / source.width, size.height / source.height)
         let fit = min(size.width / source.width, size.height / source.height)
-        let background = scaled(fill).clampedToExtent()
-            .applyingGaussianBlur(sigma: 30)
+        // As designed: zoomed 1.5x past filling, heavily blurred and dimmed to 55%.
+        let dim = CIVector(x: 0.55, y: 0, z: 0, w: 0)
+        let background = scaled(fill * 1.5).clampedToExtent()
+            .applyingGaussianBlur(sigma: 100)
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": dim,
+                "inputGVector": CIVector(x: 0, y: dim.x, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: dim.x, w: 0),
+            ])
             .cropped(to: canvas)
         return scaled(fit).composited(over: background).cropped(to: canvas)
     }

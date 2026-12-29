@@ -1,63 +1,254 @@
-import AVKit
 import SwiftUI
 
 struct ContentView: View {
     @State private var model = AppModel()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Button("Choose Video…") { model.chooseVideo() }
-                Text(model.videoURL?.lastPathComponent ?? "No video").foregroundStyle(.secondary)
-                Button("Choose Transcript…") { model.chooseTranscript() }
-                Text(model.transcriptURL?.lastPathComponent ?? "No transcript").foregroundStyle(.secondary)
-                Spacer()
-                Button("Find Clips") { Task { await model.findClips() } }
-                    .disabled(model.videoURL == nil || model.transcriptURL == nil || model.busy)
+        VStack(spacing: 0) {
+            toolbar
+            divider(Theme.outlineVariant)
+            HStack(spacing: 0) {
+                clipList
+                    .frame(width: 340)
+                    .background(Theme.surfaceLow)
+                Theme.outlineVariant.opacity(0.5).frame(width: 1)
+                player
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.surface)
+                Theme.outlineVariant.opacity(0.5).frame(width: 1)
+                shortPreview
+                    .frame(width: 310)
+                    .frame(maxHeight: .infinity)
+                    .background(Theme.surfaceLow)
             }
-            .disabled(model.busy)
-            HSplitView {
-                List(model.clips, selection: $model.selection) { clip in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(clip.title).font(.headline)
-                        Text("\(time(clip.start)) – \(time(clip.end))  (\(Int(clip.end - clip.start)) s)")
-                            .monospacedDigit()
-                        Text(clip.reason).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
-                }
-                .frame(minWidth: 260)
-                PlayerView(player: model.player)
-                    .frame(minWidth: 420, minHeight: 300)
-            }
-            HStack {
-                if model.busy { ProgressView().controlSize(.small) }
-                Text(model.status).textSelection(.enabled).lineLimit(6)
-                Spacer()
-                Button("Preview") { model.preview() }
-                    .disabled(model.selectedClip == nil)
-                Button("Export Short…") { Task { await model.export() } }
-                    .disabled(model.selectedClip == nil || model.busy)
-            }
+            divider(Theme.outlineVariant.opacity(0.5))
+            statusBar
         }
-        .padding()
-        .frame(minWidth: 820, minHeight: 520)
+        .background(Theme.surfaceLow)
+        .foregroundStyle(Theme.text)
+        .buttonStyle(.plain)
+        .ignoresSafeArea()
+        .frame(minWidth: 1100, minHeight: 660)
     }
 
-    private func time(_ seconds: Double) -> String {
-        Duration.seconds(seconds).formatted(.time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))
-    }
-}
-
-/// AppKit's player view, with the standard playback controls.
-struct PlayerView: NSViewRepresentable {
-    let player: AVPlayer
-
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
-        view.player = player
-        return view
+    private func divider(_ color: Color) -> some View {
+        color.frame(height: 1)
     }
 
-    func updateNSView(_ view: AVPlayerView, context: Context) {}
+    // MARK: Toolbar
+
+    private var toolbar: some View {
+        HStack(spacing: 12) {
+            Text("Boresh")
+                .font(.system(size: 16, weight: .semibold))
+                .padding(.leading, 68)  // room for the window's traffic lights
+            Spacer()
+            fileSlot("Video", icon: "film", name: model.videoURL?.lastPathComponent,
+                     detail: model.duration > 0 ? timestamp(model.duration) : nil) { model.chooseVideo() }
+            fileSlot("Transcript", icon: "doc.text", name: model.transcriptURL?.lastPathComponent,
+                     detail: nil) { model.chooseTranscript() }
+            Button { Task { await model.findClips() } } label: {
+                Text("Find Clips").padding(.horizontal, 12).padding(.vertical, 6)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(model.videoURL == nil || model.transcriptURL == nil || model.busy)
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 48)
+        .background(Theme.container)
+    }
+
+    private func fileSlot(_ label: String, icon: String, name: String?, detail: String?,
+                          choose: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
+            Text("\(label):").foregroundStyle(Theme.textSecondary)
+            Text(name ?? "None").lineLimit(1).truncationMode(.middle).frame(maxWidth: 180).fixedSize()
+            if let detail {
+                Text(detail).font(.system(size: 11, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(Theme.outline)
+            }
+            Button(action: choose) {
+                Text(name == nil ? "Choose" : "Change")
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Theme.containerHighest, in: RoundedRectangle(cornerRadius: 2))
+            }
+            .padding(.leading, 4)
+            .disabled(model.busy)
+        }
+        .font(.system(size: 12, weight: .medium))
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .box(Theme.containerHigh, border: Theme.outlineVariant.opacity(0.5), radius: 4)
+    }
+
+    // MARK: Clips
+
+    private var clipList: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                if model.clips.isEmpty {
+                    Text("Choose a video and its transcript, then press Find Clips.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 24)
+                }
+                ForEach(Array(model.clips.enumerated()), id: \.element.id) { index, clip in
+                    Button { model.select(clip) } label: {
+                        clipCard(clip, number: index + 1, selected: clip.id == model.selection)
+                    }
+                }
+            }
+            .padding(12)
+        }
+    }
+
+    private func clipCard(_ clip: Clip, number: Int, selected: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("\(number)")
+                    .font(.system(size: 11, weight: .medium))
+                    .frame(width: 20, height: 20)
+                    .background(selected ? Theme.accent : Theme.containerHighest, in: Circle())
+                Text("\(timestamp(clip.start)) – \(timestamp(clip.end))")
+                    .font(.system(size: 12, weight: .medium))
+                Spacer()
+                Text("\(Int((clip.end - clip.start).rounded())) s")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(selected ? Theme.accentLight : Theme.textSecondary)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(selected ? Theme.accent.opacity(0.25) : Theme.containerHighest,
+                                in: RoundedRectangle(cornerRadius: 2))
+            }
+            .monospacedDigit()
+            .foregroundStyle(selected ? Theme.text : Theme.textSecondary)
+            Text(clip.title)
+                .font(Theme.persian(13, .medium))
+                .padding(.top, 2)
+            Text(clip.reason)
+                .font(Theme.persian(12))
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .help(clip.reason)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .box(selected ? Theme.accent.opacity(0.2) : Theme.container,
+             border: selected ? Theme.accent.opacity(0.6) : Theme.outlineVariant.opacity(0.3), radius: 8)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Player
+
+    private var player: some View {
+        VStack(spacing: 12) {
+            VideoLayer(player: model.player)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .background(Theme.surfaceLowest)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.4)))
+            HStack(spacing: 12) {
+                Button { model.togglePlay() } label: {
+                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                        .frame(width: 32, height: 32)
+                        .background(Theme.containerHighest, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+                Text(timestamp(model.currentTime))
+                scrubber
+                Text(timestamp(model.selectedClip?.end ?? model.duration))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .font(.system(size: 12, weight: .medium))
+            .monospacedDigit()
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .box(Theme.container, border: Theme.outlineVariant.opacity(0.4), radius: 8)
+            .disabled(model.videoURL == nil)
+        }
+        .frame(maxWidth: 600)
+        .padding(20)
+    }
+
+    /// Shows the clip with some video either side, so its start and end are visible.
+    private var scrubber: some View {
+        let window = model.scrubRange
+        let length = max(window.upperBound - window.lowerBound, 0.001)
+        func position(_ time: Double) -> Double {
+            min(max((time - window.lowerBound) / length, 0), 1)
+        }
+        let start = position(model.selectedClip?.start ?? window.lowerBound)
+        let end = position(model.selectedClip?.end ?? window.upperBound)
+        let now = position(model.currentTime)
+
+        return GeometryReader { geo in
+            let width = geo.size.width
+            ZStack(alignment: .leading) {
+                Theme.containerHighest
+                Theme.accent.opacity(0.35)
+                    .frame(width: width * (end - start)).offset(x: width * start)
+                Capsule().fill(Theme.accent)
+                    .frame(width: width * max(now - start, 0)).offset(x: width * start)
+            }
+            .frame(height: 6)
+            .clipShape(Capsule())
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                model.seek(to: window.lowerBound + length * min(max(value.location.x / width, 0), 1))
+            })
+        }
+        .frame(height: 20)
+    }
+
+    // MARK: Short preview
+
+    private var shortPreview: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                Theme.surfaceLowest
+                if model.videoURL != nil {
+                    VideoLayer(player: model.player, gravity: .resizeAspectFill, blur: 24)
+                        .scaleEffect(1.5)
+                        .opacity(0.55)
+                    VideoLayer(player: model.player)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                }
+            }
+            .frame(width: 220, height: 391)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.5)))
+            Button { Task { await model.export() } } label: {
+                Text("Export Short").frame(width: 220).padding(.vertical, 8)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(model.selectedClip == nil || model.busy)
+        }
+    }
+
+    // MARK: Status
+
+    private var statusBar: some View {
+        HStack(spacing: 8) {
+            if model.busy { ProgressView().controlSize(.mini) }
+            Text(model.status)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .textSelection(.enabled)
+                .help(model.status)
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 28)
+        .background(Theme.container)
+    }
+
+    private func timestamp(_ seconds: Double) -> String {
+        let duration = Duration.seconds(seconds.rounded(.down))
+        return seconds < 3600
+            ? duration.formatted(.time(pattern: .minuteSecond(padMinuteToLength: 2)))
+            : duration.formatted(.time(pattern: .hourMinuteSecond))
+    }
 }

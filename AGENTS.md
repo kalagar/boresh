@@ -6,6 +6,12 @@ Mac app that turns a full-length video and its timed subtitle file (SRT/VTT)
 into ~60 second vertical shorts. Swift 6 + SwiftUI, macOS 15+. Plan and
 milestones are in `README.md`; planning documents go in `_bmad-output/`.
 
+## Design
+
+- Changing UI: match the Google Stitch project `16637900256046097126`, screen
+  "Boresh — Main Window" (`_bmad-output/design/main-window.png`). Colours live in
+  `Sources/Theme.swift`. New screens are designed in Stitch and approved first.
+
 ## Policy
 
 - Agents write the feature code; the owner reviews and tries the result.

@@ -12,17 +12,52 @@ final class AppModel {
     var selection: Clip.ID?
     var status = ""
     var busy = false
+    var duration = 0.0
+    var currentTime = 0.0
+    var isPlaying = false
     let player = AVPlayer()
 
     var selectedClip: Clip? { clips.first { $0.id == selection } }
 
+    /// What the scrubber spans: the clip plus a quarter of its length each side.
+    var scrubRange: ClosedRange<Double> {
+        guard let clip = selectedClip else { return 0...max(duration, 0) }
+        let margin = (clip.end - clip.start) / 4
+        return max(clip.start - margin, 0)...min(clip.end + margin, max(duration, clip.end))
+    }
+
+    init() {
+        // The app owns one model for its whole life, so the observer is never removed.
+        let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
+        _ = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.currentTime = time.seconds
+                self.isPlaying = self.player.rate != 0
+            }
+        }
+        #if DEBUG
+        loadDemo()
+        #endif
+    }
+
     func chooseVideo() {
         guard let url = open([.movie]) else { return }
+        load(video: url)
+    }
+
+    private func load(video url: URL) {
         videoURL = url
         clips = []
         selection = nil
         status = ""
+        duration = 0
+        currentTime = 0
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        Task {
+            let loaded = try? await AVURLAsset(url: url).load(.duration).seconds
+            if videoURL == url { duration = loaded ?? 0 }
+        }
     }
 
     func chooseTranscript() {
@@ -46,20 +81,35 @@ final class AppModel {
             }
             let found = try await ClipPicker.pick(transcript: text, duration: duration)
             clips = found
-            selection = found.first?.id
-            status = found.isEmpty ? "Codex returned no usable clips." : ""
+            if let first = found.first { select(first) } else { selection = nil }
+            status = found.isEmpty ? "Codex returned no usable clips."
+                : "\(found.count) clip\(found.count == 1 ? "" : "s") found"
         } catch {
             status = error.localizedDescription
         }
     }
 
+    func select(_ clip: Clip) {
+        selection = clip.id
+        player.pause()
+        player.currentItem?.forwardPlaybackEndTime = CMTime(seconds: clip.end, preferredTimescale: 600)
+        seek(to: clip.start)
+    }
+
     /// Plays the selected clip and stops at its end.
-    func preview() {
-        guard let clip = selectedClip, let item = player.currentItem else { return }
-        item.forwardPlaybackEndTime = CMTime(seconds: clip.end, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+    func togglePlay() {
+        if player.rate != 0 {
+            player.pause()
+            return
+        }
+        if let clip = selectedClip, currentTime >= clip.end - 0.1 { seek(to: clip.start) }
         player.play()
+    }
+
+    func seek(to seconds: Double) {
+        currentTime = seconds
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func export() async {
@@ -83,6 +133,22 @@ final class AppModel {
             status = "Export failed: \(error.localizedDescription)"
         }
     }
+
+    #if DEBUG
+    /// For screenshots: BORESH_DEMO names a folder with video.mp4, transcript.txt and clips.json.
+    private func loadDemo() {
+        guard let path = ProcessInfo.processInfo.environment["BORESH_DEMO"] else { return }
+        let folder = URL(filePath: path)
+        load(video: folder.appending(path: "video.mp4"))
+        transcriptURL = folder.appending(path: "transcript.txt")
+        Task {
+            let data = (try? Data(contentsOf: folder.appending(path: "clips.json"))) ?? Data()
+            clips = (try? ClipPicker.decode(data, duration: 3600)) ?? []
+            if let first = clips.first { select(first) }
+            status = "\(clips.count) clips found"
+        }
+    }
+    #endif
 
     private func open(_ types: [UTType]) -> URL? {
         let panel = NSOpenPanel()
