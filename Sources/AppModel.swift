@@ -7,9 +7,9 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class AppModel {
-    var videoURL: URL?
-    var transcriptURL: URL?
-    var clips: [Clip] = []
+    var videoURL: URL? { didSet { save() } }
+    var transcriptURL: URL? { didSet { save() } }
+    var clips: [Clip] = [] { didSet { save() } }
     var selection: Clip.ID?
     var status = ""
     var busy = false
@@ -57,6 +57,81 @@ final class AppModel {
                                                 from: frame)
     }
 
+    /// The pan in use at this moment: the face's when following, else the slider's.
+    var shownPan: Double {
+        selectedClip?.face?.pan(at: currentTime, zoom: zoom, videoAspect: videoAspect,
+                                canvas: VerticalExport.size) ?? pan
+    }
+
+    var following: Bool { selectedClip?.face != nil }
+
+    func setFollowing(_ on: Bool) async {
+        guard let videoURL, let clip = selectedClip else { return }
+        func update(_ change: (inout Clip) -> Void) {
+            guard let i = clips.firstIndex(where: { $0.id == clip.id }) else { return }
+            change(&clips[i])
+        }
+        guard on else {
+            update { $0.face = nil }
+            return
+        }
+        busy = true
+        defer { busy = false }
+        status = "Finding your face in this clip."
+        do {
+            guard let track = try await FaceTrack.find(in: videoURL, from: clip.start, to: clip.end) else {
+                status = "No face found in this clip."
+                return
+            }
+            update {
+                $0.face = track
+                // Following needs something cut off at the sides to move into.
+                if $0.zoom == 0 { $0.zoom = 1 }
+            }
+            status = "Following your face."
+        } catch {
+            status = "Face tracking failed: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Saved work
+
+    private struct Saved: Codable {
+        let video, transcript: URL?
+        let clips: [Clip]
+    }
+
+    /// Sample-data runs must never overwrite the real work.
+    private var remembers: Bool { ProcessInfo.processInfo.environment["BORESH_DEMO"] == nil }
+    private var restoring = false
+
+    private func save() {
+        guard remembers, !restoring else { return }
+        let saved = Saved(video: videoURL, transcript: transcriptURL, clips: clips)
+        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: "work")
+    }
+
+    private func restore() {
+        guard remembers, let data = UserDefaults.standard.data(forKey: "work"),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data),
+              let video = saved.video, FileManager.default.fileExists(atPath: video.path) else { return }
+        restoring = true
+        defer { restoring = false }
+        load(video: video)
+        transcriptURL = saved.transcript
+        clips = saved.clips
+        if let url = saved.transcript, let text = try? String(contentsOf: url, encoding: .utf8) {
+            Task {
+                let length = try? await AVURLAsset(url: video).load(.duration).seconds
+                cues = Transcript.parse(text, duration: length ?? 0)
+            }
+        }
+        if let first = clips.first {
+            select(first)
+            status = "\(clips.count) clip\(clips.count == 1 ? "" : "s") from last time"
+        }
+    }
+
     /// What the scrubber spans: the clip plus a quarter of its length each side.
     var scrubRange: ClosedRange<Double> {
         guard let clip = selectedClip else { return 0...max(duration, 0) }
@@ -74,6 +149,7 @@ final class AppModel {
                 self.isPlaying = self.player.rate != 0
             }
         }
+        restore()
         #if DEBUG
         loadDemo()
         #endif
@@ -176,7 +252,7 @@ final class AppModel {
                                          style: captionStyle, family: captionFamily)
             try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
                                             zoom: clip.zoom, pan: clip.pan,
-                                            captions: captions, to: destination)
+                                            captions: captions, face: clip.face, to: destination)
             status = "Saved \(destination.lastPathComponent)."
         } catch {
             status = "Export failed: \(error.localizedDescription)"

@@ -23,14 +23,16 @@ enum VerticalExport {
     /// Writes `start..<end` of `source` as 1080x1920 MP4: the frame, centred
     /// over a blurred, zoomed copy of itself.
     static func export(source: URL, start: Double, end: Double, zoom: Double = 0, pan: Double = 0,
-                       captions: [Caption] = [], to destination: URL) async throws {
+                       captions: [Caption] = [], face: FaceTrack? = nil, to destination: URL) async throws {
         let asset = AVURLAsset(url: source)
         let composition = try await AVMutableVideoComposition.videoComposition(
             with: asset,
             applyingCIFiltersWithHandler: { request in
-                var picture = frame(request.sourceImage, zoom: zoom, pan: pan)
                 // Composition time is the time in the source video.
                 let time = request.compositionTime.seconds
+                let source = request.sourceImage.extent
+                let followed = face?.pan(at: time, zoom: zoom, videoAspect: source.width / source.height, canvas: size)
+                var picture = frame(request.sourceImage, zoom: zoom, pan: followed ?? pan)
                 if let caption = captions.last(where: { $0.start <= time && time < $0.end }) {
                     picture = caption.image(at: time).composited(over: picture)
                 }

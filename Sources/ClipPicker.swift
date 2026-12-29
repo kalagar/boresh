@@ -1,7 +1,7 @@
 import Foundation
 
-struct Clip: Identifiable, Equatable {
-    let id = UUID()
+struct Clip: Identifiable, Equatable, Codable {
+    var id = UUID()
     var start: Double
     var end: Double
     var title: String
@@ -10,6 +10,8 @@ struct Clip: Identifiable, Equatable {
     var zoom = 0.0
     /// Which part a zoomed frame shows: -1 its left edge, 0 centre, 1 its right edge.
     var pan = 0.0
+    /// When set, the frame follows the face and `pan` is ignored.
+    var face: FaceTrack?
 }
 
 struct BoreshError: LocalizedError {

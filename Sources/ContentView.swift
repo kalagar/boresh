@@ -28,7 +28,7 @@ struct ContentView: View {
         .foregroundStyle(Theme.text)
         .buttonStyle(.plain)
         .ignoresSafeArea()
-        .frame(minWidth: 1100, minHeight: 740)
+        .frame(minWidth: 1100, minHeight: 780)
     }
 
     private func divider(_ color: Color) -> some View {
@@ -228,7 +228,7 @@ struct ContentView: View {
     // MARK: Short preview
 
     private var shortPreview: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 10) {
             ZStack {
                 Theme.surfaceLowest
                 if model.videoURL != nil {
@@ -237,7 +237,7 @@ struct ContentView: View {
                         .opacity(0.55)
                     VideoLayer(player: model.player)
                         .scaleEffect(VerticalExport.zoomScale(model.zoom, videoAspect: model.videoAspect))
-                        .offset(x: VerticalExport.panOffset(model.pan, zoom: model.zoom, videoAspect: model.videoAspect,
+                        .offset(x: VerticalExport.panOffset(model.shownPan, zoom: model.zoom, videoAspect: model.videoAspect,
                                                             canvas: CGSize(width: 220, height: 391)))
                 }
                 if let caption = model.currentCaption {
@@ -247,12 +247,25 @@ struct ContentView: View {
             .frame(width: 220, height: 391)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.5)))
-            VStack(spacing: 8) {
-                framingSlider("Zoom", value: $model.zoom, in: 0...1, ends: ("Fit", "Fill"))
-                framingSlider("Position", value: $model.pan, in: -1...1, ends: ("Left", "Right"))
-                    .disabled(VerticalExport.panOffset(-1, zoom: model.zoom, videoAspect: model.videoAspect,
-                                                       canvas: CGSize(width: 220, height: 391)) == 0)
+            VStack(spacing: 4) {
+                framingHeader("Zoom", value: "\(Int((zoomPercent).rounded()))%",
+                              reset: "Fit", canReset: model.zoom != 0) { model.zoom = 0 }
+                Slider(value: $model.zoom, in: 0...1)
+                    .accessibilityLabel("Zoom")
+                framingHeader("Position", value: positionText, reset: "Center",
+                              canReset: model.pan != 0 && !model.following) { model.pan = 0 }
+                Slider(value: $model.pan, in: -1...1)
+                    .accessibilityLabel("Position")
+                    .disabled(!canPan || model.following)
+                Toggle("Follow my face", isOn: Binding(
+                    get: { model.following },
+                    set: { on in Task { await model.setFollowing(on) } }))
+                    .toggleStyle(.switch)
+                    .font(.system(size: 11, weight: .medium))
             }
+            .controlSize(.mini)
+            .tint(Theme.accent)
+            .frame(width: 220)
             .disabled(model.selectedClip == nil || model.busy)
             VStack(spacing: 8) {
                 Picker("Captions", selection: $model.captionStyle) {
@@ -279,19 +292,31 @@ struct ContentView: View {
         }
     }
 
-    private func framingSlider(_ label: String, value: Binding<Double>, in range: ClosedRange<Double>,
-                               ends: (String, String)) -> some View {
-        HStack(spacing: 8) {
-            Text(ends.0).frame(width: 32, alignment: .leading)
-            Slider(value: value, in: range)
-                .controlSize(.small)
-                .tint(Theme.accent)
-                .accessibilityLabel(label)
-            Text(ends.1).frame(width: 32, alignment: .trailing)
+    private func framingHeader(_ label: String, value: String, reset: String, canReset: Bool,
+                               action: @escaping () -> Void) -> some View {
+        HStack {
+            Text(label).foregroundStyle(Theme.textSecondary)
+            Text(value).monospacedDigit()
+            Spacer()
+            Button(reset, action: action)
+                .foregroundStyle(canReset ? Theme.accentLight : Theme.outline)
+                .disabled(!canReset)
         }
         .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(Theme.textSecondary)
-        .frame(width: 220)
+    }
+
+    private var zoomPercent: Double {
+        100 * VerticalExport.zoomScale(model.zoom, videoAspect: model.videoAspect)
+    }
+
+    private var canPan: Bool {
+        VerticalExport.panOffset(-1, zoom: model.zoom, videoAspect: model.videoAspect,
+                                 canvas: CGSize(width: 220, height: 391)) != 0
+    }
+
+    private var positionText: String {
+        let value = Int((model.shownPan * 100).rounded())
+        return value == 0 ? "Center" : "\(value < 0 ? "Left" : "Right") \(abs(value))"
     }
 
     // MARK: Status

@@ -72,6 +72,51 @@ final class BoreshTests: XCTestCase {
         XCTAssertTrue(Captions.make(cues, from: 0, to: 90, style: .off, family: "Vazirmatn").isEmpty)
     }
 
+    @MainActor
+    func testEveryStyleDrawsACaption() {
+        for style in CaptionStyle.allCases where style != .off {
+            for text in ["هوش مصنوعی جای برنامه‌نویس رو می‌گیره؟", "Hello", "!!!"] {
+                XCTAssertNotNil(Captions.image(text, style: style, family: Captions.defaultFamily), style.rawValue)
+            }
+        }
+        XCTAssertEqual(Captions.keyword(in: "a longest, word"), NSRange(location: 2, length: 7))
+    }
+
+    func testFaceTrackSmoothsAndCentres() {
+        XCTAssertEqual(FaceTrack.smooth([nil, nil]), [])
+        XCTAssertEqual(FaceTrack.smooth([nil, 0.5, 0.51, nil]), [0.5, 0.5, 0.5, 0.5])
+        let moved = FaceTrack.smooth([0.2, 0.2, 0.8, 0.8, 0.8, 0.8])
+        XCTAssertEqual(moved, moved.sorted())
+        XCTAssertGreaterThan(moved.last!, 0.65)
+        let track = FaceTrack(start: 10, centres: [0.5, 0.7])
+        XCTAssertEqual(track.centre(at: 10.1), 0.6, accuracy: 0.001)
+        XCTAssertEqual(track.pan(at: 10, zoom: 1, videoAspect: 16.0 / 9, canvas: VerticalExport.size), 0)
+        // A face right of centre pans right; the offset then moves the picture left.
+        XCTAssertGreaterThan(track.pan(at: 10.2, zoom: 1, videoAspect: 16.0 / 9, canvas: VerticalExport.size), 0)
+        XCTAssertEqual(track.pan(at: 10.2, zoom: 0, videoAspect: 16.0 / 9, canvas: VerticalExport.size), 0)
+    }
+
+    /// Set BORESH_FACE_VIDEO to a video of 3 s or more that shows a face.
+    func testFindsAFace() async throws {
+        guard let path = ProcessInfo.processInfo.environment["BORESH_FACE_VIDEO"] else {
+            throw XCTSkip("BORESH_FACE_VIDEO is not set")
+        }
+        let track = try await FaceTrack.find(in: URL(filePath: path), from: 0, to: 3)
+        let found = try XCTUnwrap(track)
+        print("face centre", found.centre(at: 1))
+        XCTAssertTrue((0.2...0.8).contains(found.centre(at: 1)))
+
+        // Follow it through the whole video and write the result next to the input.
+        let seconds = try await AVURLAsset(url: URL(filePath: path)).load(.duration).seconds
+        let full = try await FaceTrack.find(in: URL(filePath: path), from: 0, to: seconds)
+        let whole = try XCTUnwrap(full)
+        print("face centres", whole.centres.map { Int($0 * 100) })
+        let output = URL(filePath: path).deletingLastPathComponent().appending(path: "followed.mp4")
+        try? FileManager.default.removeItem(at: output)
+        try await VerticalExport.export(source: URL(filePath: path), start: 0, end: seconds,
+                                        zoom: 1, pan: 0, face: whole, to: output)
+    }
+
     /// Set BORESH_SAMPLE_VIDEO to a video of 5 s or more to run this.
     func testExportIsVerticalAndTrimmed() async throws {
         guard let path = ProcessInfo.processInfo.environment["BORESH_SAMPLE_VIDEO"] else {
