@@ -1,5 +1,6 @@
 import AVFoundation
 import XCTest
+import os
 
 @testable import Boresh
 
@@ -82,6 +83,11 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(Captions.keyword(in: "a longest, word"), NSRange(location: 2, length: 7))
     }
 
+    func testRightToLeftDetection() {
+        XCTAssertTrue("هوش مصنوعی AI".isRightToLeft)
+        XCTAssertFalse("Artificial intelligence, 2026".isRightToLeft)
+    }
+
     func testFaceTrackSmoothsAndCentres() {
         XCTAssertEqual(FaceTrack.smooth([nil, nil]), [])
         XCTAssertEqual(FaceTrack.smooth([nil, 0.5, 0.51, nil]), [0.5, 0.5, 0.5, 0.5])
@@ -123,7 +129,15 @@ final class BoreshTests: XCTestCase {
             throw XCTSkip("BORESH_SAMPLE_VIDEO is not set")
         }
         let output = URL(filePath: path).deletingLastPathComponent().appending(path: "short.mp4")
-        try await VerticalExport.export(source: URL(filePath: path), start: 1, end: 4, to: output)
+        let reported = OSAllocatedUnfairLock(initialState: [Double]())
+        try await VerticalExport.export(source: URL(filePath: path), start: 1, end: 4, to: output) { done in
+            reported.withLock { $0.append(done) }
+        }
+        let values = reported.withLock { $0 }
+        print("export progress reports", values.count, values.suffix(3))
+        XCTAssertFalse(values.isEmpty)
+        XCTAssertEqual(values, values.sorted())
+        XCTAssertTrue(values.allSatisfy { (0...1).contains($0) })
         let asset = AVURLAsset(url: output)
         let duration = try await asset.load(.duration).seconds
         XCTAssertEqual(duration, 3, accuracy: 0.2)

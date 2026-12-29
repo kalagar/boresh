@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boresh: long videos into vertical shorts, on your Mac</title>
+<meta name="description" content="Open-source Mac app that turns a long video and its transcript into captioned 9:16 shorts.">
+<link rel="icon" href="icon.png">
+<style>
+  :root { --bg:#0b0c10; --card:#161922; --line:#2c303c; --text:#f4f5f8; --dim:#a8b0c2; --gold:#f8ce5c; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font:17px/1.6 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:64px 24px; }
+  header { text-align:center; }
+  header img { width:min(420px,80%); }
+  h1 { font-size:clamp(28px,5vw,44px); line-height:1.15; margin:24px 0 12px; }
+  h2 { font-size:24px; margin:72px 0 20px; }
+  p { color:var(--dim); }
+  .button { display:inline-block; margin-top:28px; padding:12px 28px; border-radius:999px; background:var(--gold); color:var(--bg); font-weight:700; text-decoration:none; }
+  .shot { display:block; width:100%; margin-top:56px; border:1px solid var(--line); border-radius:12px; }
+  ul { list-style:none; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); }
+  li { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; color:var(--dim); }
+  li strong { display:block; color:var(--gold); }
+  .pair { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); }
+  .pair img { width:100%; border:1px solid var(--line); border-radius:12px; }
+  footer { margin-top:72px; text-align:center; font-size:14px; color:var(--dim); }
+  a { color:var(--gold); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="logo.png" alt="Boresh">
+    <h1>Long videos into vertical shorts, on your Mac</h1>
+    <p>Give Boresh a video and its timed transcript. It picks the best moments, frames them for 9:16 and burns in captions.</p>
+    <a class="button" href="https://github.com/kalagar/boresh">Get it on GitHub</a>
+  </header>
+  <img class="shot" src="screenshots/main.png" alt="Ranked clips on the left, the video in the middle and the vertical preview on the right">
+
+  <h2>What it does</h2>
+  <ul>
+    <li><strong>Picks and ranks clips</strong>Your local Codex CLI reads the transcript and suggests what to post first.</li>
+    <li><strong>Frames for phones</strong>Zoom, move left or right, or let the frame follow your face.</li>
+    <li><strong>Captions</strong>Twelve styles, with right-to-left text such as Persian.</li>
+    <li><strong>Stays on your Mac</strong>The video never leaves it. Only the transcript text goes to OpenAI through Codex.</li>
+  </ul>
+
+  <h2>Caption styles</h2>
+  <img class="shot" style="margin-top:0" src="screenshots/captions.png" alt="The caption styles side by side">
+
+  <h2>From start to finish</h2>
+  <div class="pair">
+    <img src="screenshots/start.png" alt="Start screen with video and transcript pickers">
+    <img src="screenshots/export.png" alt="Export progress ring and the finished card">
+  </div>
+
+  <footer>Screenshots use sample data. Free and open source under the <a href="https://github.com/kalagar/boresh/blob/main/LICENSE">MIT license</a>. Needs macOS 15 or later.</footer>
+</main>
+</body>
+</html>

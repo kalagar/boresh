@@ -2,87 +2,151 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var model = AppModel()
+    @AppStorage("leftWidth") private var leftWidth = 340.0
+    @AppStorage("rightWidth") private var rightWidth = 310.0
+    @State private var windowWidth = 1280.0
+    @State private var widthAtDragStart: Double?
+    @State private var frameBeforeFill: NSRect?
+    @State private var startingOver = false
+    @State private var splash = true
+
+    private static let panelMin = 260.0, panelMax = 560.0, playerMin = 440.0
+
+    /// The saved widths, squeezed when the window is too narrow for them.
+    private var panels: (left: Double, right: Double) {
+        func clamp(_ width: Double, _ room: Double) -> Double {
+            min(max(width, Self.panelMin), max(min(room, Self.panelMax), Self.panelMin))
+        }
+        let left = clamp(leftWidth, windowWidth - Self.playerMin - Self.panelMin)
+        return (left, clamp(rightWidth, windowWidth - Self.playerMin - left))
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolbar
-            divider(Theme.outlineVariant)
-            HStack(spacing: 0) {
-                clipList
-                    .frame(width: 340)
-                    .background(Theme.surfaceLow)
-                Theme.outlineVariant.opacity(0.5).frame(width: 1)
-                player
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.surface)
-                Theme.outlineVariant.opacity(0.5).frame(width: 1)
-                shortPreview
-                    .frame(width: 310)
-                    .frame(maxHeight: .infinity)
-                    .background(Theme.surfaceLow)
+        ZStack {
+            if startingOver || model.clips.isEmpty {
+                StartView(model: model,
+                          back: model.clips.isEmpty ? nil : { startingOver = false })
+            } else {
+                mainWindow
             }
-            divider(Theme.outlineVariant.opacity(0.5))
-            statusBar
+            if let progress = model.exportProgress {
+                ExportProgressView(progress: progress, started: model.exportStarted)
+                    .transition(.opacity)
+            } else if let file = model.exported {
+                ExportDoneView(file: file) { model.exported = nil }
+                    .transition(.opacity)
+            }
+            if splash {
+                SplashView { withAnimation(.easeOut(duration: 0.3)) { splash = false } }
+                    .transition(.opacity)
+            }
         }
-        .background(Theme.surfaceLow)
+        // With no toolbar, the top edge is where a double-click fills the screen.
+        .overlay(alignment: .top) {
+            Color.clear
+                .frame(height: 28)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { toggleFill() }
+        }
         .foregroundStyle(Theme.text)
         .buttonStyle(.plain)
         .ignoresSafeArea()
-        .frame(minWidth: 1100, minHeight: 780)
+        .frame(minWidth: 1100, minHeight: 700)
+        .onChange(of: model.clips.map(\.id)) { startingOver = false }
+    }
+
+    private var mainWindow: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    brand
+                    divider(Theme.outlineVariant)
+                    clipList
+                        .overlay(alignment: .bottomTrailing) { newVideoButton }
+                }
+                .frame(width: panels.left)
+                .background(Theme.surfaceLow)
+                resizeHandle($leftWidth, shown: panels.left, direction: 1)
+                player
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.surface)
+                resizeHandle($rightWidth, shown: panels.right, direction: -1)
+                shortPreview
+                    .frame(width: panels.right)
+                    .frame(maxHeight: .infinity)
+                    .background(Theme.surfaceLow)
+            }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { windowWidth = $0 }
+            divider(Theme.outlineVariant)
+            statusBar
+        }
+    }
+
+    private var newVideoButton: some View {
+        Button { startingOver = true } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(Theme.onAccent)
+                .frame(width: 56, height: 56)
+                .background(Theme.accent, in: Circle())
+                .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
+        }
+        .padding(16)
+        .help("New video")
+        .accessibilityLabel("New video")
+        .disabled(model.busy)
     }
 
     private func divider(_ color: Color) -> some View {
         color.frame(height: 1)
     }
 
-    // MARK: Toolbar
-
-    private var toolbar: some View {
-        HStack(spacing: 12) {
-            Text("Boresh")
-                .font(.system(size: 16, weight: .semibold))
-                .padding(.leading, 68)  // room for the window's traffic lights
-            Spacer()
-            fileSlot("Video", icon: "film", name: model.videoURL?.lastPathComponent,
-                     detail: model.duration > 0 ? timestamp(model.duration) : nil) { model.chooseVideo() }
-            fileSlot("Transcript", icon: "doc.text", name: model.transcriptURL?.lastPathComponent,
-                     detail: nil) { model.chooseTranscript() }
-            Button { Task { await model.findClips() } } label: {
-                Text("Find Clips").padding(.horizontal, 12).padding(.vertical, 6)
+    /// A divider that drags the panel beside it. Double-click restores its width.
+    private func resizeHandle(_ width: Binding<Double>, shown: Double, direction: Double) -> some View {
+        Theme.outlineVariant.opacity(0.5)
+            .frame(width: 1)
+            .overlay {
+                Color.clear
+                    .frame(width: 9)
+                    .contentShape(Rectangle())
+                    .pointerStyle(.columnResize)
+                    .onTapGesture(count: 2) { width.wrappedValue = direction > 0 ? 340 : 310 }
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { value in
+                            let start = widthAtDragStart ?? shown
+                            widthAtDragStart = start
+                            width.wrappedValue = min(max(start + direction * value.translation.width,
+                                                         Self.panelMin), Self.panelMax)
+                        }
+                        .onEnded { _ in widthAtDragStart = nil })
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(model.videoURL == nil || model.transcriptURL == nil || model.busy)
-        }
-        .padding(.horizontal, 20)
-        .frame(height: 48)
-        .background(Theme.container)
+            .zIndex(1)
     }
 
-    private func fileSlot(_ label: String, icon: String, name: String?, detail: String?,
-                          choose: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon).font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
-            Text("\(label):").foregroundStyle(Theme.textSecondary)
-            Text(name ?? "None").lineLimit(1).truncationMode(.middle).frame(maxWidth: 180).fixedSize()
-            if let detail {
-                Text(detail).font(.system(size: 11, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(Theme.outline)
-            }
-            Button(action: choose) {
-                Text(name == nil ? "Choose" : "Change")
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(Theme.containerHighest, in: RoundedRectangle(cornerRadius: 2))
-            }
-            .padding(.leading, 4)
-            .disabled(model.busy)
+    /// Grows the window over the whole desktop, short of full screen, and back.
+    private func toggleFill() {
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible),
+              let area = window.screen?.visibleFrame else { return }
+        if window.frame == area, let previous = frameBeforeFill {
+            window.setFrame(previous, display: true, animate: true)
+        } else {
+            frameBeforeFill = window.frame
+            window.setFrame(area, display: true, animate: true)
         }
-        .font(.system(size: 12, weight: .medium))
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .box(Theme.containerHigh, border: Theme.outlineVariant.opacity(0.5), radius: 4)
     }
 
     // MARK: Clips
+
+    private var brand: some View {
+        Image("Logo")
+            .resizable()
+            .scaledToFit()
+            .frame(maxHeight: 60)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.bottom, 8)
+            .padding(.top, 36)  // below the window buttons
+            .accessibilityLabel("Boresh")
+    }
 
     private var clipList: some View {
         ScrollView {
@@ -97,11 +161,14 @@ struct ContentView: View {
                 ForEach(Array(model.clips.enumerated()), id: \.element.id) { index, clip in
                     Button { model.select(clip) } label: {
                         clipCard(clip, number: index + 1, selected: clip.id == model.selection)
+                            .modifier(HoverMotion())
                     }
                 }
             }
             .padding(12)
+            .padding(.bottom, 76)  // so the last card can scroll clear of the plus button
         }
+        .frame(maxHeight: .infinity)
     }
 
     private func clipCard(_ clip: Clip, number: Int, selected: Bool) -> some View {
@@ -120,14 +187,19 @@ struct ContentView: View {
             }
             .monospacedDigit()
             .foregroundStyle(selected ? Theme.text : Theme.textSecondary)
-            Text(clip.title)
-                .font(Theme.persian(13, .medium))
-                .padding(.top, 2)
-            Text(clip.reason)
-                .font(Theme.persian(12))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .help(clip.reason)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(clip.title)
+                    .font(Theme.persian(13, .medium))
+                    .padding(.top, 2)
+                Text(clip.reason)
+                    .font(Theme.persian(12))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .help(clip.reason)
+            }
+            // In a right-to-left block, "leading" is the right edge.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, clip.title.isRightToLeft ? .rightToLeft : .leftToRight)
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -158,6 +230,7 @@ struct ContentView: View {
             Text("\(rank)")
                 .font(.system(size: 11, weight: .medium))
                 .frame(width: 20, height: 20)
+                .foregroundStyle(selected ? Theme.onAccent : Theme.text)
                 .background(selected ? Theme.accent : Theme.containerHighest, in: Circle())
                 .accessibilityLabel("Priority \(rank)")
         }
@@ -168,10 +241,11 @@ struct ContentView: View {
     private var player: some View {
         VStack(spacing: 12) {
             VideoLayer(player: model.player)
-                .aspectRatio(16 / 9, contentMode: .fit)
+                .aspectRatio(model.videoAspect, contentMode: .fit)
                 .background(Theme.surfaceLowest)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.4)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 12) {
                 Button { model.togglePlay() } label: {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
@@ -190,8 +264,7 @@ struct ContentView: View {
             .box(Theme.container, border: Theme.outlineVariant.opacity(0.4), radius: 8)
             .disabled(model.videoURL == nil)
         }
-        .frame(maxWidth: 600)
-        .padding(20)
+        .padding(16)
     }
 
     /// Shows the clip with some video either side, so its start and end are visible.
@@ -229,24 +302,28 @@ struct ContentView: View {
 
     private var shortPreview: some View {
         VStack(spacing: 10) {
-            ZStack {
-                Theme.surfaceLowest
-                if model.videoURL != nil {
-                    VideoLayer(player: model.player, gravity: .resizeAspectFill, blur: 24)
-                        .scaleEffect(1.5)
-                        .opacity(0.55)
-                    VideoLayer(player: model.player)
-                        .scaleEffect(VerticalExport.zoomScale(model.zoom, videoAspect: model.videoAspect))
-                        .offset(x: VerticalExport.panOffset(model.shownPan, zoom: model.zoom, videoAspect: model.videoAspect,
-                                                            canvas: CGSize(width: 220, height: 391)))
+            GeometryReader { geo in
+                ZStack {
+                    Theme.surfaceLowest
+                    if model.videoURL != nil {
+                        VideoLayer(player: model.player, gravity: .resizeAspectFill, blur: 24)
+                            .scaleEffect(1.5)
+                            .opacity(0.55)
+                        VideoLayer(player: model.player)
+                            .scaleEffect(VerticalExport.zoomScale(model.zoom, videoAspect: model.videoAspect))
+                            .offset(x: VerticalExport.panOffset(model.shownPan, zoom: model.zoom,
+                                                                videoAspect: model.videoAspect, canvas: geo.size))
+                    }
+                    if let caption = model.currentCaption {
+                        Image(decorative: caption, scale: 1).resizable()
+                    }
                 }
-                if let caption = model.currentCaption {
-                    Image(decorative: caption, scale: 1).resizable()
-                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.5)))
             }
-            .frame(width: 220, height: 391)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.5)))
+            .aspectRatio(9 / 16, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             VStack(spacing: 4) {
                 framingHeader("Zoom", value: "\(Int((zoomPercent).rounded()))%",
                               reset: "Fit", canReset: model.zoom != 0) { model.zoom = 0 }
@@ -257,39 +334,62 @@ struct ContentView: View {
                 Slider(value: $model.pan, in: -1...1)
                     .accessibilityLabel("Position")
                     .disabled(!canPan || model.following)
-                Toggle("Follow my face", isOn: Binding(
-                    get: { model.following },
-                    set: { on in Task { await model.setFollowing(on) } }))
-                    .toggleStyle(.switch)
-                    .font(.system(size: 11, weight: .medium))
+                HStack {
+                    Text("Follow my face")
+                    Spacer()
+                    Toggle("Follow my face", isOn: Binding(
+                        get: { model.following },
+                        set: { on in Task { await model.setFollowing(on) } }))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                }
+                .font(.system(size: 11, weight: .medium))
             }
             .controlSize(.mini)
             .tint(Theme.accent)
-            .frame(width: 220)
             .disabled(model.selectedClip == nil || model.busy)
             VStack(spacing: 8) {
-                Picker("Captions", selection: $model.captionStyle) {
-                    ForEach(CaptionStyle.allCases) { Text($0.rawValue).tag($0) }
+                dropdown("Captions", value: model.captionStyle.rawValue) {
+                    Picker("Captions", selection: $model.captionStyle) {
+                        ForEach(CaptionStyle.allCases) { Text($0.rawValue).tag($0) }
+                    }
                 }
-                .pickerStyle(.menu)
-                .buttonStyle(.bordered)
-                Picker("Font", selection: $model.captionFamily) {
-                    ForEach(Captions.fontFamilies, id: \.self) { Text($0).tag($0) }
+                dropdown("Font", value: model.captionFamily) {
+                    Picker("Font", selection: $model.captionFamily) {
+                        ForEach(Captions.fontFamilies, id: \.self) { Text($0).tag($0) }
+                    }
                 }
-                .pickerStyle(.menu)
-                .buttonStyle(.bordered)
                 .disabled(model.captionStyle == .off)
             }
-            .labelsHidden()
-            .controlSize(.small)
-            .frame(width: 220)
             .disabled(model.busy)
             Button { Task { await model.export() } } label: {
-                Text("Export Short").frame(width: 220).padding(.vertical, 8)
+                Text("Export Short").frame(maxWidth: .infinity).padding(.vertical, 8)
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(model.selectedClip == nil || model.busy)
         }
+        .padding(16)
+    }
+
+    /// A menu as wide as its panel, showing the current choice.
+    private func dropdown(_ label: String, value: String,
+                          @ViewBuilder choices: () -> some View) -> some View {
+        Menu {
+            choices().pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(spacing: 8) {
+                Text(label).foregroundStyle(Theme.textSecondary)
+                Spacer()
+                Text(value).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").foregroundStyle(Theme.textSecondary)
+            }
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .box(Theme.containerHigh, border: Theme.outlineVariant.opacity(0.5), radius: 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label): \(value)")
     }
 
     private func framingHeader(_ label: String, value: String, reset: String, canReset: Bool,

@@ -4,6 +4,7 @@ import CoreText
 
 enum CaptionStyle: String, CaseIterable, Identifiable {
     case off = "Off"
+    case obsidian = "Obsidian Gold"
     // The six from the Stitch board "Boresh caption styles".
     case block = "Color Block", twoTone = "Two-Tone", glass = "Frosted Glass",
          marker = "Marker", layered = "3D Shadow", accent = "Accent Bar"
@@ -90,9 +91,13 @@ enum Captions {
 
     private static let keywordKey = NSAttributedString.Key("BoreshKeyword")
 
+    /// Captions sit this far above the frame's bottom edge, clear of the title
+    /// and buttons that Shorts and Reels draw over the lowest part.
+    static let bottomMargin: CGFloat = 340
+
     static func image(_ text: String, style: CaptionStyle, family: String) -> CIImage? {
         let width: CGFloat = 940, padding: CGFloat = 40
-        let persian = text.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+        let persian = text.isRightToLeft
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = style == .accent ? (persian ? .right : .left) : .center
         paragraph.baseWritingDirection = persian ? .rightToLeft : .leftToRight
@@ -187,6 +192,19 @@ enum Captions {
         switch style {
         case .off:
             return nil
+        case .obsidian:
+            // The app's look: a near-black card with a glowing gold border.
+            context.saveGState()
+            context.setShadow(offset: .zero, blur: 34, color: color(0xF8CE5C, 0.35))
+            context.setFillColor(color(0x10121A, 0.92))
+            context.addPath(panelPath)
+            context.fillPath()
+            context.restoreGState()
+            context.setStrokeColor(color(0xF8CE5C, 0.85))
+            context.setLineWidth(3)
+            context.addPath(panelPath)
+            context.strokePath()
+            draw(text1)
         case .box:
             context.setFillColor(color(0x0D0D12, 0.78))
             context.addPath(panelPath)
@@ -323,9 +341,14 @@ enum Captions {
         }
 
         guard let cgImage = context.makeImage() else { return nil }
-        // The top sits just below a fitted 16:9 frame, so long lines grow downwards
-        // and do not cover the picture.
         return CIImage(cgImage: cgImage).transformed(by: .init(
-            translationX: (VerticalExport.size.width - canvas.width) / 2, y: 636 - canvas.height))
+            translationX: (VerticalExport.size.width - canvas.width) / 2, y: bottomMargin))
+    }
+}
+
+extension String {
+    /// Has Hebrew or Arabic-script letters, which covers Persian.
+    var isRightToLeft: Bool {
+        unicodeScalars.contains { (0x0590...0x08FF).contains($0.value) }
     }
 }

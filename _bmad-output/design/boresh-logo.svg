@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 35 1990 535" fill="#fcfcfc" fill-rule="evenodd">
+ <defs>
+  <linearGradient id="top" x1="0" y1=".75" x2="1" y2=".2">
+   <stop stop-color="#c5a04c"/><stop offset=".31" stop-color="#fad97c"/><stop offset="1" stop-color="#ffe59e"/>
+  </linearGradient>
+  <linearGradient id="fold" x1=".2" y1=".23" x2=".68" y2=".84">
+   <stop stop-color="#725522"/><stop offset=".45" stop-color="#dbb248"/><stop offset="1" stop-color="#b58b2b"/>
+  </linearGradient>
+  <filter id="blur" x="-30%" y="-200%" width="160%" height="500%"><feGaussianBlur stdDeviation="10"/></filter>
+  <filter id="soft" x="-30%" y="-200%" width="160%" height="500%"><feGaussianBlur stdDeviation="4"/></filter>
+  <path id="ray" d="M50 474 Q470 373 1040 333 Q485 433 50 474"/>
+ </defs>
+ <path fill="url(#fold)" d="M156 215L455 343Q488 362 474 398L156 450Z M156 461L454 420L224 539C192 555 156 529 156 498Z"/>
+ <path fill="url(#top)" d="M156 410V106C156 72 190 49 222 66L430 179C451 190 451 218 430 230L180 370Q160 382 156 410"/>
+ <path fill="#352006" filter="url(#blur)" d="M156 437Q316 390 476 382L474 398L156 450Z M156 461L454 420L410 443L156 486Z"/>
+ <path fill="#402300" filter="url(#soft)" d="M156 445Q300 406 474 396L156 450Z M156 461L454 420Q340 453 156 474Z"/>
+ <path d="M545 144H688C754 144 795 175 795 226Q795 269 755 291Q805 310 805 377C805 438 760 475 693 475H545Z
+ M618 206V264H681Q717 264 717 235Q717 206 681 206Z
+ M618 323V412H681C747 412 747 323 681 323Z"/>
+ <path d="M951 206C1131 206 1131 481 951 481S771 206 951 206Z M948 278C868 278 868 406 948 406S1028 278 948 278Z"/>
+ <path d="M1099 475V215H1172V247Q1197 208 1253 212V288Q1173 282 1173 346V475Z"/>
+ <path d="M1510 365H1325C1333 422 1416 427 1438 375L1500 416Q1463 481 1380 481C1205 481 1205 207 1380 207C1467 207 1521 276 1510 365Z M1326 313H1435C1422 260 1340 260 1326 313Z"/>
+ <path d="M1724 252L1683 296C1652 264 1594 260 1594 288C1594 326 1727 292 1727 396C1727 490 1576 511 1506 431L1549 384C1587 425 1649 422 1649 396C1649 356 1517 395 1517 291C1517 200 1658 179 1724 252Z"/>
+ <path d="M1745 475V144H1818V237C1870 177 1985 207 1985 307V475H1907V333C1907 269 1818 270 1818 336V475Z"/>
+ <use href="#ray" fill="#fff5df" opacity=".35" filter="url(#blur)"/>
+ <path fill="#fff5df" d="M50 474Q490 388 1040 333Q500 408 50 474Z"/>
+</svg>

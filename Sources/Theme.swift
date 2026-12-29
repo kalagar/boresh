@@ -1,19 +1,21 @@
 import SwiftUI
 
-/// Tokens from the approved Stitch screen "Boresh — Main Window".
+/// Colours from the Stitch design system "Obsidian Gold Editorial".
 enum Theme {
-    static let surface = Color(hex: 0x131315)
-    static let surfaceLowest = Color(hex: 0x0E0E10)
-    static let surfaceLow = Color(hex: 0x1B1B1D)
-    static let container = Color(hex: 0x1F1F21)
-    static let containerHigh = Color(hex: 0x2A2A2C)
-    static let containerHighest = Color(hex: 0x353437)
-    static let outline = Color(hex: 0x8B91A0)
-    static let outlineVariant = Color(hex: 0x414754)
-    static let text = Color(hex: 0xE4E2E4)
-    static let textSecondary = Color(hex: 0xC0C6D6)
-    static let accent = Color(hex: 0x3E90FF)
-    static let accentLight = Color(hex: 0xAAC7FF)
+    static let surface = Color(hex: 0x0B0C10)
+    static let surfaceLowest = Color(hex: 0x07080B)
+    static let surfaceLow = Color(hex: 0x10121A)
+    static let container = Color(hex: 0x161922)
+    static let containerHigh = Color(hex: 0x1F2330)
+    static let containerHighest = Color(hex: 0x292E3D)
+    static let outline = Color(hex: 0x687082)
+    static let outlineVariant = Color(hex: 0x2C303C)
+    static let text = Color(hex: 0xF4F5F8)
+    static let textSecondary = Color(hex: 0xA8B0C2)
+    static let accent = Color(hex: 0xF8CE5C)
+    static let accentLight = Color(hex: 0xFFDF92)
+    /// Text on a gold fill.
+    static let onAccent = Color(hex: 0x0B0C10)
 
     /// Uses the installed Vazirmatn; macOS substitutes its own font without it.
     static func persian(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
@@ -41,9 +43,9 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Theme.text)
-            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 4))
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Theme.onAccent)
+            .background(Theme.accent, in: Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
     }
 }

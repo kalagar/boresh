@@ -23,7 +23,8 @@ enum VerticalExport {
     /// Writes `start..<end` of `source` as 1080x1920 MP4: the frame, centred
     /// over a blurred, zoomed copy of itself.
     static func export(source: URL, start: Double, end: Double, zoom: Double = 0, pan: Double = 0,
-                       captions: [Caption] = [], face: FaceTrack? = nil, to destination: URL) async throws {
+                       captions: [Caption] = [], face: FaceTrack? = nil, to destination: URL,
+                       progress: (@Sendable (Double) -> Void)? = nil) async throws {
         let asset = AVURLAsset(url: source)
         let composition = try await AVMutableVideoComposition.videoComposition(
             with: asset,
@@ -51,6 +52,13 @@ enum VerticalExport {
         let partial = destination.deletingLastPathComponent()
             .appending(path: ".boresh-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: partial) }
+        let states = session.states(updateInterval: 0.1)
+        let watch = Task {
+            for await state in states {
+                if case .exporting(let done) = state { progress?(done.fractionCompleted) }
+            }
+        }
+        defer { watch.cancel() }
         try await session.export(to: partial, as: .mp4)
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: partial)

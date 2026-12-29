@@ -1,20 +1,76 @@
-# Boresh (برش)
+![Boresh](docs/banner.png)
 
-Mac app that turns a full-length video and its timed subtitle file into
-~60 second vertical shorts for YouTube and Instagram.
+**Boresh** (برش, "a cut") is a Mac app that turns a long video and its timed
+transcript into ~60 second vertical shorts for YouTube and Instagram. It works
+well with Persian and other right-to-left speech.
 
-## Stack
-Swift 6 + SwiftUI, AVFoundation for preview and export (hardware encoding),
-Vision for face-aware cropping later, the local `codex` CLI for picking clips.
-No third-party dependencies. AVFoundation does not read MKV/WebM.
+[Website](https://kalagar.github.io/boresh/)
 
-## Run
-    xcodegen && open Boresh.xcodeproj
+![Main window](docs/screenshots/main.png)
 
-## Milestones
-1. Pick a video and an SRT/VTT file; parse cues into (start, end, text).
-2. Send numbered cues to `codex exec --output-schema`; get back line ranges of 45-60 s.
-3. List the clips and preview each with AVPlayer.
-4. Export 1080x1920 MP4 (blurred background first).
-5. Burn in captions (check right-to-left text).
-6. Face-aware crop with Vision.
+## What it does
+
+- Picks up to five clips with your local [`codex`](https://github.com/openai/codex)
+  CLI and ranks them in the order to post.
+- Previews each clip and exports it as a 1080×1920 MP4.
+- Zooms from the whole frame to a full 9:16 crop, moves left or right, or
+  follows your face.
+- Burns in captions in one of twelve styles.
+- Shows export progress, then plays the file or reveals it in Finder.
+
+| Start | Export |
+|---|---|
+| ![Start screen](docs/screenshots/start.png) | ![Export](docs/screenshots/export.png) |
+
+![Caption styles](docs/screenshots/captions.png)
+
+The screenshots use sample data.
+
+## Requirements
+
+- macOS 15 or later, and Xcode with Swift 6
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
+- The `codex` CLI, installed and signed in
+
+## Build and install
+
+There is no signed download yet, so build it yourself:
+
+```bash
+git clone https://github.com/kalagar/boresh.git
+cd boresh
+xcodegen
+xcodebuild -project Boresh.xcodeproj -scheme Boresh -configuration Release -derivedDataPath build build
+cp -R build/Build/Products/Release/Boresh.app /Applications/
+```
+
+## Transcript format
+
+A text file with the start time and the words on the same line:
+
+```
+00:00 Welcome back to the channel.
+00:04 Today we cut a long video into shorts.
+```
+
+A line lasts until the next one starts. SRT and VTT files are not supported yet.
+
+## Privacy
+
+Video stays on your Mac. **Find Clips** sends the transcript text to OpenAI
+through `codex`, and uses your Codex quota.
+
+## Development
+
+```bash
+xcodegen -q && xcodebuild -project Boresh.xcodeproj -scheme Boresh -derivedDataPath build test
+```
+
+Swift 6, SwiftUI, AVFoundation, Core Image, Core Text and Vision, with no
+third-party dependencies. AVFoundation does not read MKV or WebM. See
+[AGENTS.md](AGENTS.md) for the project rules.
+
+## License
+
+[MIT](LICENSE). The files in `_bmad/` belong to the
+[BMad Method](https://github.com/bmad-code-org/BMAD-METHOD) and keep its license.

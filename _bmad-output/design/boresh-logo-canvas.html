@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Boresh</title>
+<style>body{margin:0}canvas{display:block;width:2070px;height:580px}</style>
+<canvas width="2070" height="580" aria-label="Boresh" role="img"></canvas>
+<script>
+const canvas=document.querySelector('canvas')
+const scale=window.devicePixelRatio || 1
+canvas.width=Math.round(2070*scale)
+canvas.height=Math.round(580*scale)
+const ctx=canvas.getContext('2d')
+ctx.scale(canvas.width/2070,canvas.height/580)
+
+function paint(path,fill){
+  ctx.fillStyle=fill
+  ctx.fill(new Path2D(path),'evenodd')
+}
+function gradient(line, stops){
+  const g=ctx.createLinearGradient(...line)
+  for(const [offset,color] of stops) g.addColorStop(offset,color)
+  return g
+}
+const lower='M156 268 L324 270 L456 343 Q491 363 472 398 Q302 418 156 451 L156 461 Q330 440 452 422 L225 538 C193 556 156 533 156 495 Z'
+paint(lower,gradient([260,306,301,533],[
+  [0,'#826522'],[.35,'#dbb34b'],[.49,'#b38928'],[.56,'#533500'],
+  [.61,'#241300'],[.68,'#966f1e'],[.8,'#d4ab44'],[1,'#b98e2a']
+]))
+ctx.save()
+ctx.clip(new Path2D(lower))
+paint(lower,gradient([160,290,330,410],[[0,'#473311ba'],[1,'#38220000']]))
+ctx.shadowColor='#38230099'
+ctx.shadowBlur=35*scale
+ctx.shadowOffsetY=18*scale
+const topFold='M156 411 L156 107 C156 73 190 49 222 66 L430 181 C451 192 450 218 430 230 L181 369 Q156 383 156 411Z'
+paint(topFold,'#70511a')
+ctx.restore()
+paint(topFold,gradient([143,311,420,176],[
+ [0,'#ceac54'],[.28,'#fbd97d'],[.62,'#fadd8b'],[1,'#fee49d']
+]))
+
+const white='#fcfcfc'
+paint('M545 144 H692 C754 144 794 175 794 226 Q794 270 756 291 C790 305 806 335 806 378 C806 441 756 475 688 475 H545Z M618 206 V264 H683 C729 264 728 206 683 206Z M618 323 V412 H682 C746 412 746 323 682 323Z',white)
+paint('M1086 343 A135 137 0 1 1 816 343 A135 137 0 1 1 1086 343 M1008 342 A60 64 0 1 1 888 342 A60 64 0 1 1 1008 342',white)
+paint('M1099 475 V215 H1172 V246 Q1198 210 1253 212 V286 Q1173 282 1173 348 V475Z',white)
+paint('M1325 365 C1337 422 1413 430 1437 378 L1501 416 C1478 458 1430 480 1380 480 C1301 480 1249 424 1249 344 C1249 265 1306 207 1380 207 C1464 207 1517 271 1511 365Z M1326 313 H1435 C1423 259 1340 259 1326 313Z',white)
+paint('M1725 253 L1682 296 C1655 265 1594 259 1594 289 C1594 322 1727 292 1727 394 C1727 450 1678 480 1617 480 Q1547 480 1506 432 L1550 384 Q1578 415 1617 415 C1656 415 1658 382 1627 377 C1576 368 1518 361 1518 291 C1518 237 1563 207 1624 207 Q1692 207 1725 253Z',white)
+paint('M1745 475 V144 H1818 V238 Q1845 207 1890 207 C1952 207 1985 249 1985 311 V475 H1907 V333 C1907 270 1818 270 1818 336 V475Z',white)
+
+ctx.translate(54,474)
+ctx.rotate(-.139)
+const beam='M0 0 Q350 -32 1000 0 Q350 19 0 0'
+for(const [blur,color] of [[35,'#ff977f88'],[20,'#ffe7ba'],[7,'#fff4d9']]){
+  ctx.save()
+  ctx.filter='blur('+blur*scale+'px)'
+  paint(beam,color)
+  ctx.restore()
+}
+paint(beam,gradient([0,0,1000,0],[[0,'#fff7dd'],[.35,'#fffef7'],[.76,'#fff8e9'],[1,'#fff6df00']]))
+</script>

@@ -13,6 +13,11 @@ final class AppModel {
     var selection: Clip.ID?
     var status = ""
     var busy = false
+    /// 0...1 while a short is being written, nil otherwise.
+    var exportProgress: Double?
+    var exportStarted = Date.now
+    /// The short just saved, until its card is closed.
+    var exported: URL?
     var duration = 0.0
     var cues: [Cue] = []
     var captionStyle = CaptionStyle(rawValue: UserDefaults.standard.string(forKey: "captionStyle") ?? "") ?? .box {
@@ -66,32 +71,48 @@ final class AppModel {
     var following: Bool { selectedClip?.face != nil }
 
     func setFollowing(_ on: Bool) async {
-        guard let videoURL, let clip = selectedClip else { return }
-        func update(_ change: (inout Clip) -> Void) {
-            guard let i = clips.firstIndex(where: { $0.id == clip.id }) else { return }
-            change(&clips[i])
-        }
+        guard let clip = selectedClip else { return }
         guard on else {
-            update { $0.face = nil }
+            if let i = clips.firstIndex(where: { $0.id == clip.id }) { clips[i].face = nil }
             return
         }
         busy = true
         defer { busy = false }
-        status = "Finding your face in this clip."
+        await follow(clip)
+    }
+
+    private func follow(_ clip: Clip) async {
+        guard let videoURL else { return }
+        status = "Finding your face."
         do {
             guard let track = try await FaceTrack.find(in: videoURL, from: clip.start, to: clip.end) else {
                 status = "No face found in this clip."
                 return
             }
-            update {
-                $0.face = track
-                // Following needs something cut off at the sides to move into.
-                if $0.zoom == 0 { $0.zoom = 1 }
-            }
+            guard let i = clips.firstIndex(where: { $0.id == clip.id }) else { return }
+            clips[i].face = track
+            // Following needs something cut off at the sides to move into.
+            if clips[i].zoom == 0 { clips[i].zoom = 1 }
             status = "Following your face."
         } catch {
             status = "Face tracking failed: \(error.localizedDescription)"
         }
+    }
+
+    /// Takes files dropped on the start screen, telling them apart by type.
+    func drop(_ urls: [URL]) -> Bool {
+        var taken = false
+        for url in urls {
+            let type = UTType(filenameExtension: url.pathExtension)
+            if type?.conforms(to: .movie) == true {
+                load(video: url)
+                taken = true
+            } else if ["txt", "srt", "vtt"].contains(url.pathExtension.lowercased()) {
+                load(transcript: url)
+                taken = true
+            }
+        }
+        return taken
     }
 
     // MARK: Saved work
@@ -182,6 +203,10 @@ final class AppModel {
 
     func chooseTranscript() {
         guard let url = open([.plainText, .text, .data]) else { return }
+        load(transcript: url)
+    }
+
+    private func load(transcript url: URL) {
         transcriptURL = url
         clips = []
         selection = nil
@@ -245,15 +270,27 @@ final class AppModel {
             return
         }
         busy = true
-        defer { busy = false }
+        exported = nil
+        exportProgress = 0
+        exportStarted = .now
+        defer {
+            busy = false
+            exportProgress = nil
+        }
         status = "Exporting."
         do {
             let captions = Captions.make(cues, from: clip.start, to: clip.end,
                                          style: captionStyle, family: captionFamily)
             try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
                                             zoom: clip.zoom, pan: clip.pan,
-                                            captions: captions, face: clip.face, to: destination)
+                                            captions: captions, face: clip.face, to: destination) { [weak self] done in
+                Task { @MainActor in
+                    // A late report must not bring the ring back.
+                    if self?.exportProgress != nil { self?.exportProgress = done }
+                }
+            }
             status = "Saved \(destination.lastPathComponent)."
+            exported = destination
         } catch {
             status = "Export failed: \(error.localizedDescription)"
         }
@@ -272,7 +309,7 @@ final class AppModel {
             let data = (try? Data(contentsOf: folder.appending(path: "clips.json"))) ?? Data()
             clips = (try? ClipPicker.decode(data, duration: 3600)) ?? []
             if let first = clips.first { select(first) }
-            status = "\(clips.count) clips found"
+            status = clips.isEmpty ? "" : "\(clips.count) clips found"
         }
     }
     #endif

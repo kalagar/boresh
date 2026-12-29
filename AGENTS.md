@@ -2,15 +2,15 @@
 
 # Boresh
 
-Mac app that turns a full-length video and its timed subtitle file (SRT/VTT)
+Mac app that turns a full-length video and its timed transcript (`mm:ss text`)
 into ~60 second vertical shorts. Swift 6 + SwiftUI, macOS 15+. Plan and
 milestones are in `README.md`; planning documents go in `_bmad-output/`.
 
 ## Design
 
-- Changing UI: match the Google Stitch project `16637900256046097126`, screen
-  "Boresh — Main Window" (`_bmad-output/design/main-window.png`). Colours live in
-  `Sources/Theme.swift`. New screens are designed in Stitch and approved first.
+- Changing UI: colours follow the Google Stitch design system "Obsidian Gold
+  Editorial" and live in `Sources/Theme.swift`. Screens are in Stitch project
+  `16637900256046097126`. New screens are designed in Stitch and approved first.
 
 ## Policy
 
