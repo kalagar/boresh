@@ -1,7 +1,14 @@
 You pick clips for YouTube Shorts and Instagram Reels from the subtitle file
 that follows. Do not run commands or read files; use only the subtitle text.
 
-Pick up to 5 clips, best first. Each clip must:
+Pick up to 5 clips. Compare them with each other and give each a priority:
+1 is the one to post first, then 2, 3 and so on, with no ties. Judge how likely
+a stranger is to stop scrolling and watch to the end. List them in priority
+order, and let each reason say why it holds that place.
+
+If lines give only a start time, each cue ends where the next one starts.
+
+Each clip must:
 - run 45 to 65 seconds (end time minus start time);
 - start at the start of a cue and end at the end of a cue;
 - make sense to someone who has not seen the full video;

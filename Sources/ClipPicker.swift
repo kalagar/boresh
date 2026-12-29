@@ -17,13 +17,18 @@ enum ClipPicker {
     private struct Answer: Decodable {
         struct Item: Decodable {
             let start, end, title, reason: String
+            let priority: Int?
         }
         let clips: [Item]
     }
 
     /// Codex output is untrusted: drop clips that do not fit inside the video.
     static func decode(_ data: Data, duration: Double) throws -> [Clip] {
-        try JSONDecoder().decode(Answer.self, from: data).clips.compactMap { item in
+        // Highest priority first; without one, Codex's own order stands.
+        try JSONDecoder().decode(Answer.self, from: data).clips
+            .enumerated()
+            .sorted { ($0.element.priority ?? $0.offset + 1, $0.offset) < ($1.element.priority ?? $1.offset + 1, $1.offset) }
+            .compactMap { _, item in
             guard let start = Transcript.seconds(item.start),
                   let end = Transcript.seconds(item.end),
                   start < end, start < duration else { return nil }

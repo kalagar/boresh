@@ -32,6 +32,15 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(clips.map { [$0.start, $0.end] }, [[10, 70], [90, 150]])
     }
 
+    func testDecodeOrdersByPriority() throws {
+        func clip(_ priority: Int, _ start: String) -> String {
+            #"{"priority":\#(priority),"start":"\#(start)","end":"02:00","title":"\#(priority)","reason":"r"}"#
+        }
+        let json = "{\"clips\":[\(clip(3, "00:10")),\(clip(1, "00:20")),\(clip(2, "00:30"))]}"
+        let clips = try ClipPicker.decode(Data(json.utf8), duration: 150)
+        XCTAssertEqual(clips.map(\.title), ["1", "2", "3"])
+    }
+
     /// Set BORESH_SAMPLE_VIDEO to a video of 5 s or more to run this.
     func testExportIsVerticalAndTrimmed() async throws {
         guard let path = ProcessInfo.processInfo.environment["BORESH_SAMPLE_VIDEO"] else {

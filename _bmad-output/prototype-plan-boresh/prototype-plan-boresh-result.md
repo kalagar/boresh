@@ -24,3 +24,7 @@ The design has no empty, busy or error state; those are unreviewed.
 
 ## Review
 Level `low`, two inline passes. One dead guard removed. No other confirmed defect.
+
+## Follow-up (2026-12-29)
+Owner (on a voice call) would post at least three clips, and asked for a
+posting priority. Added to the prompt and schema; clips are listed by it.

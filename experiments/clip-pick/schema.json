@@ -8,8 +8,9 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["start", "end", "title", "first_line", "reason"],
+        "required": ["priority", "start", "end", "title", "first_line", "reason"],
         "properties": {
+          "priority": {"type": "integer"},
           "start": {"type": "string"},
           "end": {"type": "string"},
           "title": {"type": "string"},
