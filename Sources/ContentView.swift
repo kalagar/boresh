@@ -213,12 +213,24 @@ struct ContentView: View {
                         .scaleEffect(1.5)
                         .opacity(0.55)
                     VideoLayer(player: model.player)
-                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .scaleEffect(VerticalExport.zoomScale(model.zoom, videoAspect: model.videoAspect))
                 }
             }
             .frame(width: 220, height: 391)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.5)))
+            HStack(spacing: 8) {
+                Text("Fit")
+                Slider(value: $model.zoom, in: 0...1)
+                    .controlSize(.small)
+                    .tint(Theme.accent)
+                    .accessibilityLabel("Zoom")
+                Text("Fill")
+            }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(width: 220)
+            .disabled(model.selectedClip == nil || model.busy)
             Button { Task { await model.export() } } label: {
                 Text("Export Short").frame(width: 220).padding(.vertical, 8)
             }

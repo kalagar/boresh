@@ -6,6 +6,8 @@ struct Clip: Identifiable, Equatable {
     var end: Double
     var title: String
     var reason: String
+    /// 0 shows the whole frame; 1 zooms until it covers the 9:16 canvas.
+    var zoom = 0.0
 }
 
 struct BoreshError: LocalizedError {

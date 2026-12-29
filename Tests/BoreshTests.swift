@@ -41,6 +41,15 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(clips.map(\.title), ["1", "2", "3"])
     }
 
+    func testZoomScaleGoesFromFitToCover() {
+        let wide: CGFloat = 16.0 / 9
+        XCTAssertEqual(VerticalExport.zoomScale(0, videoAspect: wide), 1)
+        // 16:9 fitted in 1080 wide is 607.5 tall; covering 1920 needs this much.
+        XCTAssertEqual(VerticalExport.zoomScale(1, videoAspect: wide), 1920 / 607.5, accuracy: 0.001)
+        XCTAssertEqual(VerticalExport.zoomScale(2, videoAspect: wide), 1920 / 607.5, accuracy: 0.001)
+        XCTAssertEqual(VerticalExport.zoomScale(1, videoAspect: 9.0 / 16), 1, accuracy: 0.001)
+    }
+
     /// Set BORESH_SAMPLE_VIDEO to a video of 5 s or more to run this.
     func testExportIsVerticalAndTrimmed() async throws {
         guard let path = ProcessInfo.processInfo.environment["BORESH_SAMPLE_VIDEO"] else {
@@ -56,6 +65,9 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(size, CGSize(width: 1080, height: 1920))
         let audio = try await asset.loadTracks(withMediaType: .audio)
         XCTAssertEqual(audio.count, 1)
+        // A zoomed copy, left beside the other for looking at.
+        let filled = output.deletingLastPathComponent().appending(path: "short-fill.mp4")
+        try await VerticalExport.export(source: URL(filePath: path), start: 1, end: 4, zoom: 1, to: filled)
     }
 
     /// Set BORESH_LIVE_CODEX=1 to call the real codex CLI (uses your quota).

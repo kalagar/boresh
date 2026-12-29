@@ -4,14 +4,23 @@ import CoreImage
 enum VerticalExport {
     static let size = CGSize(width: 1080, height: 1920)
 
-    /// Writes `start..<end` of `source` as 1080x1920 MP4: the whole frame,
-    /// centred over a blurred, zoomed copy of itself.
-    static func export(source: URL, start: Double, end: Double, to destination: URL) async throws {
+    /// How much to enlarge a frame that already fits the canvas. `zoom` runs
+    /// from 0 (fits) to 1 (covers); the preview and the export both use this.
+    static func zoomScale(_ zoom: Double, videoAspect: CGFloat) -> CGFloat {
+        let canvasAspect = size.width / size.height
+        let cover = max(videoAspect / canvasAspect, canvasAspect / videoAspect)
+        return 1 + (cover - 1) * min(max(zoom, 0), 1)
+    }
+
+    /// Writes `start..<end` of `source` as 1080x1920 MP4: the frame, centred
+    /// over a blurred, zoomed copy of itself.
+    static func export(source: URL, start: Double, end: Double, zoom: Double = 0,
+                       to destination: URL) async throws {
         let asset = AVURLAsset(url: source)
         let composition = try await AVMutableVideoComposition.videoComposition(
             with: asset,
             applyingCIFiltersWithHandler: { request in
-                request.finish(with: frame(request.sourceImage), context: nil)
+                request.finish(with: frame(request.sourceImage, zoom: zoom), context: nil)
             })
         composition.renderSize = size
 
@@ -34,7 +43,7 @@ enum VerticalExport {
         }
     }
 
-    private static func frame(_ image: CIImage) -> CIImage {
+    private static func frame(_ image: CIImage, zoom: Double) -> CIImage {
         let canvas = CGRect(origin: .zero, size: size)
         let source = image.extent
 
@@ -57,6 +66,7 @@ enum VerticalExport {
                 "inputBVector": CIVector(x: 0, y: 0, z: dim.x, w: 0),
             ])
             .cropped(to: canvas)
-        return scaled(fit).composited(over: background).cropped(to: canvas)
+        let enlarge = zoomScale(zoom, videoAspect: source.width / source.height)
+        return scaled(fit * enlarge).composited(over: background).cropped(to: canvas)
     }
 }

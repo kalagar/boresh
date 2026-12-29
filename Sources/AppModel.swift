@@ -13,11 +13,21 @@ final class AppModel {
     var status = ""
     var busy = false
     var duration = 0.0
+    var videoAspect: CGFloat = 16.0 / 9
     var currentTime = 0.0
     var isPlaying = false
     let player = AVPlayer()
 
     var selectedClip: Clip? { clips.first { $0.id == selection } }
+
+    /// Zoom of the selected clip; each clip keeps its own.
+    var zoom: Double {
+        get { selectedClip?.zoom ?? 0 }
+        set {
+            guard let i = clips.firstIndex(where: { $0.id == selection }) else { return }
+            clips[i].zoom = newValue
+        }
+    }
 
     /// What the scrubber spans: the clip plus a quarter of its length each side.
     var scrubRange: ClosedRange<Double> {
@@ -57,6 +67,12 @@ final class AppModel {
         Task {
             let loaded = try? await AVURLAsset(url: url).load(.duration).seconds
             if videoURL == url { duration = loaded ?? 0 }
+            // The displayed shape, after any rotation recorded in the file.
+            guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
+                  let (natural, transform) = try? await track.load(.naturalSize, .preferredTransform),
+                  videoURL == url else { return }
+            let shown = natural.applying(transform)
+            if shown.width != 0 && shown.height != 0 { videoAspect = abs(shown.width / shown.height) }
         }
     }
 
@@ -127,7 +143,8 @@ final class AppModel {
         defer { busy = false }
         status = "Exporting."
         do {
-            try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end, to: destination)
+            try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
+                                            zoom: clip.zoom, to: destination)
             status = "Saved \(destination.lastPathComponent)."
         } catch {
             status = "Export failed: \(error.localizedDescription)"
