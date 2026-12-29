@@ -28,7 +28,7 @@ struct ContentView: View {
         .foregroundStyle(Theme.text)
         .buttonStyle(.plain)
         .ignoresSafeArea()
-        .frame(minWidth: 1100, minHeight: 660)
+        .frame(minWidth: 1100, minHeight: 740)
     }
 
     private func divider(_ color: Color) -> some View {
@@ -240,6 +240,9 @@ struct ContentView: View {
                         .offset(x: VerticalExport.panOffset(model.pan, zoom: model.zoom, videoAspect: model.videoAspect,
                                                             canvas: CGSize(width: 220, height: 391)))
                 }
+                if let caption = model.currentCaption {
+                    Image(decorative: caption, scale: 1).resizable()
+                }
             }
             .frame(width: 220, height: 391)
             .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -251,6 +254,22 @@ struct ContentView: View {
                                                        canvas: CGSize(width: 220, height: 391)) == 0)
             }
             .disabled(model.selectedClip == nil || model.busy)
+            VStack(spacing: 8) {
+                Picker("Captions", selection: $model.captionStyle) {
+                    ForEach(CaptionStyle.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Picker("Font", selection: $model.captionFamily) {
+                    ForEach(Captions.fontFamilies, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .buttonStyle(.bordered)
+                .disabled(model.captionStyle == .off)
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .frame(width: 220)
+            .disabled(model.busy)
             Button { Task { await model.export() } } label: {
                 Text("Export Short").frame(width: 220).padding(.vertical, 8)
             }

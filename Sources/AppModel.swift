@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import CoreImage
 import Observation
 import UniformTypeIdentifiers
 
@@ -13,6 +14,13 @@ final class AppModel {
     var status = ""
     var busy = false
     var duration = 0.0
+    var cues: [Cue] = []
+    var captionStyle = CaptionStyle(rawValue: UserDefaults.standard.string(forKey: "captionStyle") ?? "") ?? .box {
+        didSet { UserDefaults.standard.set(captionStyle.rawValue, forKey: "captionStyle") }
+    }
+    var captionFamily = UserDefaults.standard.string(forKey: "captionFamily") ?? Captions.defaultFamily {
+        didSet { UserDefaults.standard.set(captionFamily, forKey: "captionFamily") }
+    }
     var videoAspect: CGFloat = 16.0 / 9
     var currentTime = 0.0
     var isPlaying = false
@@ -35,6 +43,18 @@ final class AppModel {
             guard let i = clips.firstIndex(where: { $0.id == selection }) else { return }
             clips[i].pan = newValue
         }
+    }
+
+    /// The caption showing at the current time, for the preview.
+    var currentCaption: CGImage? {
+        guard captionStyle != .off, selectedClip != nil,
+              let cue = cues.last(where: { $0.start <= currentTime + 0.05 }),
+              currentTime < min(cue.end, cue.start + 7), !cue.text.hasPrefix("-->"),
+              let image = Captions.image(cue.text, style: captionStyle, family: captionFamily)
+        else { return nil }
+        let frame = CGRect(origin: .zero, size: VerticalExport.size)
+        return CIContext.captions.createCGImage(image.composited(over: CIImage(color: .clear).cropped(to: frame)),
+                                                from: frame)
     }
 
     /// What the scrubber spans: the clip plus a quarter of its length each side.
@@ -100,7 +120,8 @@ final class AppModel {
         do {
             let text = try String(contentsOf: transcriptURL, encoding: .utf8)
             let duration = try await AVURLAsset(url: videoURL).load(.duration).seconds
-            guard !Transcript.parse(text, duration: duration).isEmpty else {
+            cues = Transcript.parse(text, duration: duration)
+            guard !cues.isEmpty else {
                 throw BoreshError("No lines like \"23:32 text\" found in the transcript.")
             }
             let found = try await ClipPicker.pick(transcript: text, duration: duration)
@@ -151,8 +172,11 @@ final class AppModel {
         defer { busy = false }
         status = "Exporting."
         do {
+            let captions = Captions.make(cues, from: clip.start, to: clip.end,
+                                         style: captionStyle, family: captionFamily)
             try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
-                                            zoom: clip.zoom, pan: clip.pan, to: destination)
+                                            zoom: clip.zoom, pan: clip.pan,
+                                            captions: captions, to: destination)
             status = "Saved \(destination.lastPathComponent)."
         } catch {
             status = "Export failed: \(error.localizedDescription)"
@@ -166,6 +190,8 @@ final class AppModel {
         let folder = URL(filePath: path)
         load(video: folder.appending(path: "video.mp4"))
         transcriptURL = folder.appending(path: "transcript.txt")
+        cues = Transcript.parse((try? String(contentsOf: folder.appending(path: "transcript.txt"), encoding: .utf8)) ?? "",
+                                duration: 3600)
         Task {
             let data = (try? Data(contentsOf: folder.appending(path: "clips.json"))) ?? Data()
             clips = (try? ClipPicker.decode(data, duration: 3600)) ?? []
@@ -180,4 +206,8 @@ final class AppModel {
         panel.allowedContentTypes = types
         return panel.runModal() == .OK ? panel.url : nil
     }
+}
+
+extension CIContext {
+    static let captions = CIContext()
 }

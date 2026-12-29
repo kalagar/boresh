@@ -63,6 +63,15 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(offset(0, 1), 0)
     }
 
+    @MainActor
+    func testCaptionsCoverOnlyTheClip() {
+        let cues = [Cue(start: 0, end: 5, text: "سلام"), Cue(start: 5, end: 100, text: "دنیا"),
+                    Cue(start: 100, end: 105, text: "بعدی")]
+        let made = Captions.make(cues, from: 6, to: 90, style: .box, family: Captions.defaultFamily)
+        XCTAssertEqual(made.map { [$0.start, $0.end] }, [[5, 12]])
+        XCTAssertTrue(Captions.make(cues, from: 0, to: 90, style: .off, family: "Vazirmatn").isEmpty)
+    }
+
     /// Set BORESH_SAMPLE_VIDEO to a video of 5 s or more to run this.
     func testExportIsVerticalAndTrimmed() async throws {
         guard let path = ProcessInfo.processInfo.environment["BORESH_SAMPLE_VIDEO"] else {
@@ -78,6 +87,15 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(size, CGSize(width: 1080, height: 1920))
         let audio = try await asset.loadTracks(withMediaType: .audio)
         XCTAssertEqual(audio.count, 1)
+        // One copy per caption style, shown from second 2 of the source, for looking at.
+        for style in CaptionStyle.allCases where style != .off {
+            let captions = await Captions.make(
+                [Cue(start: 2, end: 4, text: "هوش مصنوعی AI جای برنامه‌نویس‌ها رو می‌گیره؟ مسئولیتش با کیه")],
+                from: 1, to: 4, style: style, family: Captions.defaultFamily)
+            try await VerticalExport.export(
+                source: URL(filePath: path), start: 1, end: 4, captions: captions,
+                to: output.deletingLastPathComponent().appending(path: "cap-\(style.rawValue).mp4"))
+        }
         // A zoomed copy, left beside the other for looking at.
         let filled = output.deletingLastPathComponent().appending(path: "short-fill.mp4")
         try await VerticalExport.export(source: URL(filePath: path), start: 1, end: 4, zoom: 1, pan: -1, to: filled)
