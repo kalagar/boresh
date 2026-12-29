@@ -107,10 +107,7 @@ struct ContentView: View {
     private func clipCard(_ clip: Clip, number: Int, selected: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text("\(number)")
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(width: 20, height: 20)
-                    .background(selected ? Theme.accent : Theme.containerHighest, in: Circle())
+                rankBadge(number, selected: selected)
                 Text("\(timestamp(clip.start)) – \(timestamp(clip.end))")
                     .font(.system(size: 12, weight: .medium))
                 Spacer()
@@ -138,6 +135,32 @@ struct ContentView: View {
         .box(selected ? Theme.accent.opacity(0.2) : Theme.container,
              border: selected ? Theme.accent.opacity(0.6) : Theme.outlineVariant.opacity(0.3), radius: 8)
         .contentShape(Rectangle())
+    }
+
+    /// A crown for the clip to post first, medals for second and third.
+    @ViewBuilder
+    private func rankBadge(_ rank: Int, selected: Bool) -> some View {
+        let awards: [(symbol: String, color: Color)] = [
+            ("crown.fill", Color(hex: 0xFFC53D)),  // gold
+            ("medal.fill", Color(hex: 0xC9D1DC)),  // silver
+            ("medal.fill", Color(hex: 0xD38B5D)),  // bronze
+        ]
+        if rank <= awards.count {
+            let award = awards[rank - 1]
+            Image(systemName: award.symbol)
+                .font(.system(size: 12))
+                .foregroundStyle(award.color)
+                .frame(width: 20, height: 20)
+                .background(award.color.opacity(0.18), in: Circle())
+                .help("Priority \(rank)")
+                .accessibilityLabel("Priority \(rank)")
+        } else {
+            Text("\(rank)")
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 20, height: 20)
+                .background(selected ? Theme.accent : Theme.containerHighest, in: Circle())
+                .accessibilityLabel("Priority \(rank)")
+        }
     }
 
     // MARK: Player
@@ -239,12 +262,12 @@ struct ContentView: View {
     private func framingSlider(_ label: String, value: Binding<Double>, in range: ClosedRange<Double>,
                                ends: (String, String)) -> some View {
         HStack(spacing: 8) {
-            Text(ends.0).frame(width: 28, alignment: .leading)
+            Text(ends.0).frame(width: 32, alignment: .leading)
             Slider(value: value, in: range)
                 .controlSize(.small)
                 .tint(Theme.accent)
                 .accessibilityLabel(label)
-            Text(ends.1).frame(width: 28, alignment: .trailing)
+            Text(ends.1).frame(width: 32, alignment: .trailing)
         }
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(Theme.textSecondary)
