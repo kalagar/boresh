@@ -29,6 +29,14 @@ final class AppModel {
         }
     }
 
+    var pan: Double {
+        get { selectedClip?.pan ?? 0 }
+        set {
+            guard let i = clips.firstIndex(where: { $0.id == selection }) else { return }
+            clips[i].pan = newValue
+        }
+    }
+
     /// What the scrubber spans: the clip plus a quarter of its length each side.
     var scrubRange: ClosedRange<Double> {
         guard let clip = selectedClip else { return 0...max(duration, 0) }
@@ -144,7 +152,7 @@ final class AppModel {
         status = "Exporting."
         do {
             try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
-                                            zoom: clip.zoom, to: destination)
+                                            zoom: clip.zoom, pan: clip.pan, to: destination)
             status = "Saved \(destination.lastPathComponent)."
         } catch {
             status = "Export failed: \(error.localizedDescription)"

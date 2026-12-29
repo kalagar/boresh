@@ -8,6 +8,8 @@ struct Clip: Identifiable, Equatable {
     var reason: String
     /// 0 shows the whole frame; 1 zooms until it covers the 9:16 canvas.
     var zoom = 0.0
+    /// Which part a zoomed frame shows: -1 its left edge, 0 centre, 1 its right edge.
+    var pan = 0.0
 }
 
 struct BoreshError: LocalizedError {

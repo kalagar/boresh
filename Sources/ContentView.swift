@@ -214,22 +214,19 @@ struct ContentView: View {
                         .opacity(0.55)
                     VideoLayer(player: model.player)
                         .scaleEffect(VerticalExport.zoomScale(model.zoom, videoAspect: model.videoAspect))
+                        .offset(x: VerticalExport.panOffset(model.pan, zoom: model.zoom, videoAspect: model.videoAspect,
+                                                            canvas: CGSize(width: 220, height: 391)))
                 }
             }
             .frame(width: 220, height: 391)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.5)))
-            HStack(spacing: 8) {
-                Text("Fit")
-                Slider(value: $model.zoom, in: 0...1)
-                    .controlSize(.small)
-                    .tint(Theme.accent)
-                    .accessibilityLabel("Zoom")
-                Text("Fill")
+            VStack(spacing: 8) {
+                framingSlider("Zoom", value: $model.zoom, in: 0...1, ends: ("Fit", "Fill"))
+                framingSlider("Position", value: $model.pan, in: -1...1, ends: ("Left", "Right"))
+                    .disabled(VerticalExport.panOffset(-1, zoom: model.zoom, videoAspect: model.videoAspect,
+                                                       canvas: CGSize(width: 220, height: 391)) == 0)
             }
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Theme.textSecondary)
-            .frame(width: 220)
             .disabled(model.selectedClip == nil || model.busy)
             Button { Task { await model.export() } } label: {
                 Text("Export Short").frame(width: 220).padding(.vertical, 8)
@@ -237,6 +234,21 @@ struct ContentView: View {
             .buttonStyle(PrimaryButtonStyle())
             .disabled(model.selectedClip == nil || model.busy)
         }
+    }
+
+    private func framingSlider(_ label: String, value: Binding<Double>, in range: ClosedRange<Double>,
+                               ends: (String, String)) -> some View {
+        HStack(spacing: 8) {
+            Text(ends.0).frame(width: 28, alignment: .leading)
+            Slider(value: value, in: range)
+                .controlSize(.small)
+                .tint(Theme.accent)
+                .accessibilityLabel(label)
+            Text(ends.1).frame(width: 28, alignment: .trailing)
+        }
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(Theme.textSecondary)
+        .frame(width: 220)
     }
 
     // MARK: Status

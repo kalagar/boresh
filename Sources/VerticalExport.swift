@@ -12,15 +12,23 @@ enum VerticalExport {
         return 1 + (cover - 1) * min(max(zoom, 0), 1)
     }
 
+    /// How far to shift the enlarged frame sideways on a canvas of `canvas`
+    /// size. Zero while the frame is no wider than the canvas.
+    static func panOffset(_ pan: Double, zoom: Double, videoAspect: CGFloat, canvas: CGSize) -> CGFloat {
+        let fitted = min(canvas.width, canvas.height * videoAspect)
+        let overflow = max(fitted * zoomScale(zoom, videoAspect: videoAspect) - canvas.width, 0)
+        return -min(max(pan, -1), 1) * overflow / 2
+    }
+
     /// Writes `start..<end` of `source` as 1080x1920 MP4: the frame, centred
     /// over a blurred, zoomed copy of itself.
-    static func export(source: URL, start: Double, end: Double, zoom: Double = 0,
+    static func export(source: URL, start: Double, end: Double, zoom: Double = 0, pan: Double = 0,
                        to destination: URL) async throws {
         let asset = AVURLAsset(url: source)
         let composition = try await AVMutableVideoComposition.videoComposition(
             with: asset,
             applyingCIFiltersWithHandler: { request in
-                request.finish(with: frame(request.sourceImage, zoom: zoom), context: nil)
+                request.finish(with: frame(request.sourceImage, zoom: zoom, pan: pan), context: nil)
             })
         composition.renderSize = size
 
@@ -43,7 +51,7 @@ enum VerticalExport {
         }
     }
 
-    private static func frame(_ image: CIImage, zoom: Double) -> CIImage {
+    private static func frame(_ image: CIImage, zoom: Double, pan: Double) -> CIImage {
         let canvas = CGRect(origin: .zero, size: size)
         let source = image.extent
 
@@ -66,7 +74,11 @@ enum VerticalExport {
                 "inputBVector": CIVector(x: 0, y: 0, z: dim.x, w: 0),
             ])
             .cropped(to: canvas)
-        let enlarge = zoomScale(zoom, videoAspect: source.width / source.height)
-        return scaled(fit * enlarge).composited(over: background).cropped(to: canvas)
+        let aspect = source.width / source.height
+        let offset = panOffset(pan, zoom: zoom, videoAspect: aspect, canvas: size)
+        return scaled(fit * zoomScale(zoom, videoAspect: aspect))
+            .transformed(by: .init(translationX: offset, y: 0))
+            .composited(over: background)
+            .cropped(to: canvas)
     }
 }

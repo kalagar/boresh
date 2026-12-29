@@ -50,6 +50,19 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(VerticalExport.zoomScale(1, videoAspect: 9.0 / 16), 1, accuracy: 0.001)
     }
 
+    func testPanStaysInsideTheEnlargedFrame() {
+        let canvas = VerticalExport.size
+        func offset(_ pan: Double, _ zoom: Double) -> CGFloat {
+            VerticalExport.panOffset(pan, zoom: zoom, videoAspect: 16.0 / 9, canvas: canvas)
+        }
+        XCTAssertEqual(offset(1, 0), 0)
+        // Filled, a 16:9 frame is 3413.3 wide on a 1080 canvas.
+        XCTAssertEqual(offset(-1, 1), 1166.7, accuracy: 0.1)
+        XCTAssertEqual(offset(1, 1), -1166.7, accuracy: 0.1)
+        XCTAssertEqual(offset(5, 1), offset(1, 1))
+        XCTAssertEqual(offset(0, 1), 0)
+    }
+
     /// Set BORESH_SAMPLE_VIDEO to a video of 5 s or more to run this.
     func testExportIsVerticalAndTrimmed() async throws {
         guard let path = ProcessInfo.processInfo.environment["BORESH_SAMPLE_VIDEO"] else {
@@ -67,7 +80,7 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(audio.count, 1)
         // A zoomed copy, left beside the other for looking at.
         let filled = output.deletingLastPathComponent().appending(path: "short-fill.mp4")
-        try await VerticalExport.export(source: URL(filePath: path), start: 1, end: 4, zoom: 1, to: filled)
+        try await VerticalExport.export(source: URL(filePath: path), start: 1, end: 4, zoom: 1, pan: -1, to: filled)
     }
 
     /// Set BORESH_LIVE_CODEX=1 to call the real codex CLI (uses your quota).
