@@ -271,6 +271,15 @@ final class BoreshTests: XCTestCase {
         XCTAssertFalse(try listing(dubs: ["fa"], manual: [], auto: ["fa-orig", "fa"]).hasChoice)
     }
 
+    func testSourceLinkFromDownloadedFileName() {
+        func source(_ name: String) -> String? { YouTube.source(of: URL(filePath: "/tmp/\(name)")) }
+        XCTAssertEqual(source("A talk [dQw4w9WgXcQ].mp4"), "https://youtu.be/dQw4w9WgXcQ")
+        XCTAssertEqual(source("A talk [dQw4w9WgXcQ].fa.mp4"), "https://youtu.be/dQw4w9WgXcQ")
+        XCTAssertNil(source("A talk.mp4"))
+        XCTAssertNil(source("A talk [draft].mp4"))
+        XCTAssertNil(source("A talk [dQw4w9WgXcQ] edited.mp4"))
+    }
+
     func testTranscriptFromYouTubeCaptions() throws {
         let json = #"""
         {"events":[{"tStartMs":0,"dDurationMs":9000,"id":1},

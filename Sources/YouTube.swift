@@ -25,6 +25,15 @@ enum YouTube {
         return url
     }
 
+    /// Where a downloaded video came from, read from the id `fileName` puts in its
+    /// name. Nil for other files, and for a download that was renamed.
+    static func source(of video: URL) -> String? {
+        let name = video.deletingPathExtension().lastPathComponent
+        // A dub has its language after the id.
+        guard let match = name.firstMatch(of: /\s\[([A-Za-z0-9_-]{11})\](\.[A-Za-z0-9-]+)?$/) else { return nil }
+        return "https://youtu.be/\(match.1)"
+    }
+
     struct Info: Decodable, Equatable, Sendable {
         struct Track: Decodable, Equatable {}
         struct Format: Decodable, Equatable {

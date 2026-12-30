@@ -503,6 +503,16 @@ struct ContentView: View {
                 .textSelection(.enabled)
                 .help(model.status)
             Spacer()
+            if let link = model.videoURL.flatMap(YouTube.source) {
+                Text(link)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .textSelection(.enabled)
+                CopyButton(text: link)
+                    .font(.system(size: 11, weight: .medium))
+                    .help("Copy the original video link")
+                    .id(link)  // another video starts without the "Copied" pill
+            }
         }
         .padding(.horizontal, 20)
         .frame(height: 28)
