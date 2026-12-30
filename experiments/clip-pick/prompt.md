@@ -15,6 +15,12 @@ Each clip must:
 - open with a line that makes a viewer keep watching, and finish the thought.
 
 Return fewer clips rather than weak ones. Copy timestamps exactly from the file.
-Write title and reason in the language of the subtitles.
+For each clip, also write the text to post with it:
+- title: a YouTube title under 100 characters that makes a stranger want to
+  watch, and promises nothing the clip does not deliver;
+- description: two or three sentences on what the viewer gets, then 3 to 5
+  hashtags on a new line. It must suit both YouTube and Instagram.
+
+Write title, description and reason in the language of the subtitles.
 
 SUBTITLES:

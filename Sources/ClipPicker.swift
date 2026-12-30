@@ -6,6 +6,8 @@ struct Clip: Identifiable, Equatable, Codable {
     var end: Double
     var title: String
     var reason: String
+    /// Text to post with the short. Optional, so work saved without it still loads.
+    var postDescription: String?
     /// 0 shows the whole frame; 1 zooms until it covers the 9:16 canvas.
     var zoom = 0.0
     /// Which part a zoomed frame shows: -1 its left edge, 0 centre, 1 its right edge.
@@ -23,6 +25,7 @@ enum ClipPicker {
     private struct Answer: Decodable {
         struct Item: Decodable {
             let start, end, title, reason: String
+            let description: String?
             let priority: Int?
         }
         let clips: [Item]
@@ -38,7 +41,8 @@ enum ClipPicker {
             guard let start = Transcript.seconds(item.start),
                   let end = Transcript.seconds(item.end),
                   start < end, start < duration else { return nil }
-            return Clip(start: start, end: min(end, duration), title: item.title, reason: item.reason)
+            return Clip(start: start, end: min(end, duration), title: item.title, reason: item.reason,
+                        postDescription: item.description)
         }
     }
 

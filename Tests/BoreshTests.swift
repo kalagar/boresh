@@ -42,6 +42,17 @@ final class BoreshTests: XCTestCase {
         XCTAssertEqual(clips.map(\.title), ["1", "2", "3"])
     }
 
+    func testDecodeKeepsTheDescription() throws {
+        let json = #"{"clips":[{"start":"00:10","end":"01:10","title":"t","description":"d","reason":"r"}]}"#
+        let clips = try ClipPicker.decode(Data(json.utf8), duration: 150)
+        XCTAssertEqual(clips.first?.postDescription, "d")
+    }
+
+    func testClipsSavedWithoutADescriptionStillLoad() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000000","start":1,"end":2,"title":"t","reason":"r","zoom":0,"pan":0}"#
+        XCTAssertNil(try JSONDecoder().decode(Clip.self, from: Data(json.utf8)).postDescription)
+    }
+
     func testZoomScaleGoesFromFitToCover() {
         let wide: CGFloat = 16.0 / 9
         XCTAssertEqual(VerticalExport.zoomScale(0, videoAspect: wide), 1)
