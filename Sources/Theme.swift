@@ -14,6 +14,8 @@ enum Theme {
     static let textSecondary = Color(hex: 0xA8B0C2)
     static let accent = Color(hex: 0xF8CE5C)
     static let accentLight = Color(hex: 0xFFDF92)
+    /// A short that is live on YouTube.
+    static let published = Color(hex: 0x4ADE80)
     /// Text on a gold fill.
     static let onAccent = Color(hex: 0x0B0C10)
 

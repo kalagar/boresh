@@ -20,6 +20,7 @@ well with Persian and other right-to-left speech.
   follows your face.
 - Burns in captions in one of twelve styles; drag a line in the preview to move just that one.
 - Shows export progress, then plays the file or reveals it in Finder.
+- Uploads a clip to your YouTube channel and schedules it, from **Share**.
 
 | Start | Export |
 |---|---|
@@ -36,6 +37,8 @@ The screenshots use sample data.
 - The `codex` CLI, installed and signed in
 - For YouTube links only, [yt-dlp](https://github.com/yt-dlp/yt-dlp):
   `brew install yt-dlp`
+- For sharing only, your own Google Cloud project
+  ([setup](#sharing-to-youtube))
 
 ## Install
 
@@ -74,6 +77,34 @@ options; the preview and the export use that track.
 
 YouTube changes often: if downloads start failing, run `brew upgrade yt-dlp`.
 YouTube's terms restrict downloading, so use it for videos you have the right to.
+
+## Sharing to YouTube
+
+**Share → YouTube Shorts** exports the clip, uploads it as a private video that
+goes public at the time you pick (tomorrow at 11:00 at first, then your last
+time). The clip's thumbnail, if you made one, goes with it; YouTube accepts it
+only from channels verified with a phone number (<https://www.youtube.com/verify>).
+
+A shared clip is marked in the list: a yellow check with its date and time while
+scheduled, and a green one once YouTube reports it public (checked when you open
+the project or return to Boresh). If the time has passed and YouTube does not
+show it yet, it stays yellow and reads **Not public yet**.
+
+It uses your own Google Cloud project. Set it up once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a
+   project and enable **YouTube Data API v3**.
+2. Under **Google Auth Platform**, fill in the app's name and your email, choose
+   **External**, then under **Audience** press **Publish app**. Left in testing,
+   the sign-in expires every 7 days.
+3. Under **Clients**, create a client of type **Desktop app** and download its
+   JSON file.
+4. In Boresh, open **Share → YouTube Shorts**, press **Choose File…**, then
+   **Connect YouTube**. Google may warn that the app is unverified; it is yours.
+
+The client file is copied to `~/Library/Application Support/Boresh/youtube-client.json`
+and the sign-in is kept in your keychain. Because you build the app yourself,
+macOS may ask to allow keychain access again after an update.
 
 ## Projects
 
@@ -116,7 +147,8 @@ A line lasts until the next one starts. SRT and VTT files are not supported yet.
 The video file stays on your Mac; a YouTube link is downloaded straight to it. **Find Clips** sends the transcript text to
 OpenAI through `codex`. Generating a thumbnail also sends one frame of the clip
 and the words spoken in it, plus your brand files if you added them. Both use your
-Codex quota.
+Codex quota. **Upload & Schedule** sends the exported clip, its title and its
+description to YouTube.
 
 ## Development
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Boresh: long videos into vertical shorts, on your Mac</title>
-<meta name="description" content="Open-source Mac app that turns a long video and its transcript into captioned 9:16 shorts.">
+<meta name="description" content="Open-source Mac app that turns a long video and its transcript into captioned 9:16 shorts and schedules them on YouTube.">
 <link rel="icon" href="icon.png">
 <style>
   :root { --bg:#0b0c10; --card:#161922; --line:#2c303c; --text:#f4f5f8; --dim:#a8b0c2; --gold:#f8ce5c; }
@@ -25,6 +25,7 @@
   .pair img { width:100%; border:1px solid var(--line); border-radius:12px; }
   footer { margin-top:72px; text-align:center; font-size:14px; color:var(--dim); }
   a { color:var(--gold); }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:16px 0; overflow-x:auto; font-size:14px; }
 </style>
 </head>
 <body>
@@ -32,17 +33,21 @@
   <header>
     <img src="splash.gif" alt="The Boresh app icon turning into the logo">
     <h1>Long videos into vertical shorts, on your Mac</h1>
-    <p>Give Boresh a video and its timed transcript. It picks the best moments, frames them for 9:16 and burns in captions.</p>
+    <p>Give Boresh a video and its timed transcript. It picks the best moments, frames them for 9:16, burns in captions and schedules them on YouTube.</p>
     <a class="button" href="https://github.com/kalagar/boresh">Get it on GitHub</a>
   </header>
   <img class="shot" src="screenshots/main.png" alt="Ranked clips on the left, the video in the middle and the vertical preview on the right">
 
   <h2>What it does</h2>
   <ul>
+    <li><strong>Starts from a YouTube link</strong>Downloads the video and its captions. Choose the dub and the transcript when there are several.</li>
     <li><strong>Picks and ranks clips</strong>Your local Codex CLI reads the transcript and suggests what to post first.</li>
     <li><strong>Frames for phones</strong>Zoom, move left or right, or let the frame follow your face.</li>
     <li><strong>Captions</strong>Twelve styles, with right-to-left text such as Persian.</li>
-    <li><strong>Stays on your Mac</strong>The video never leaves it. Only the transcript text goes to OpenAI through Codex.</li>
+    <li><strong>Titles and thumbnails</strong>Codex writes a title and description, and draws a thumbnail when you ask.</li>
+    <li><strong>Schedules on YouTube</strong>Uploads a clip to your channel to go public when you choose, using your own Google Cloud project.</li>
+    <li><strong>Keeps your projects</strong>Come back later to edit and export the other clips.</li>
+    <li><strong>Your video stays yours</strong>Editing happens on your Mac. Codex gets the transcript, plus a frame and any brand files for thumbnails. YouTube gets only the clips you share.</li>
   </ul>
 
   <h2>Caption styles</h2>
@@ -54,7 +59,14 @@
     <img src="screenshots/export.png" alt="Export progress ring and the finished card">
   </div>
 
-  <footer>Screenshots use sample data. Free and open source under the <a href="https://github.com/kalagar/boresh/blob/main/LICENSE">MIT license</a>. Needs macOS 15 or later.</footer>
+  <h2>Install</h2>
+  <p>You need macOS 15 or later, Xcode, XcodeGen and a signed-in Codex CLI. YouTube links also need yt-dlp. There is no signed download yet, so the app is built on your Mac:</p>
+  <pre><code>git clone https://github.com/kalagar/boresh.git
+cd boresh
+./install.sh</code></pre>
+  <p>The <a href="https://github.com/kalagar/boresh#readme">README</a> covers updating and setting up YouTube sharing.</p>
+
+  <footer>Screenshots use sample data. Free and open source under the <a href="https://github.com/kalagar/boresh/blob/main/LICENSE">MIT license</a>.</footer>
 </main>
 </body>
 </html>

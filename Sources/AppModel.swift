@@ -53,6 +53,24 @@ final class AppModel {
     var exportStarted = Date.now
     /// The short just saved, until its card is closed.
     var exported: URL?
+    /// What the progress ring is doing.
+    private(set) var progressTitle = "Exporting Short"
+
+    /// A short uploaded to YouTube, until its card is closed.
+    struct Scheduled {
+        let video: String
+        let publishAt: Date
+        /// What did not go through, though the video did.
+        var warning: String?
+    }
+    var scheduled: Scheduled?
+    /// The scheduling sheet, while it is open.
+    var share: ShareDraft?
+    /// The connected YouTube channel, nil when not connected.
+    var channel = AppModel.savedChannel()
+    var hasYouTubeClient = false
+    /// Waiting for the browser to finish signing in.
+    var signInTask: Task<Void, Never>?
     var duration = 0.0
     var cues: [Cue] = []
     // Each project keeps its own; the last choice is what a new one starts with.
@@ -505,6 +523,8 @@ final class AppModel {
             open(project: folder)
             if project?.folder == folder { return true }
         }
+        // A clip being shared belongs to the old video.
+        share = nil
         // Leave the old project first, so nothing here is written into it. The clips
         // go before it: without a project, any change with clips makes a new one.
         clips = []
@@ -693,30 +713,42 @@ final class AppModel {
         }
         busy = true
         exported = nil
-        exportProgress = 0
-        exportStarted = .now
+        startProgress("Exporting Short")
         defer {
             busy = false
             exportProgress = nil
         }
         status = "Exporting."
         do {
-            let captions = Captions.make(cues, from: clip.start, to: clip.end,
-                                         style: captionStyle, family: captionFamily,
-                                         offsets: clip.captionOffsets ?? [:])
-            try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
-                                            zoom: clip.zoom, pan: clip.pan,
-                                            captions: captions, face: clip.face,
-                                            audioTrack: audioTrack, to: destination) { [weak self] done in
-                Task { @MainActor in
-                    // A late report must not bring the ring back.
-                    if self?.exportProgress != nil { self?.exportProgress = done }
-                }
-            }
+            try await render(clip, to: destination)
             status = "Saved \(destination.lastPathComponent)."
             exported = destination
         } catch {
             status = "Export failed: \(error.localizedDescription)"
+        }
+    }
+
+    /// Shows the progress ring from zero.
+    func startProgress(_ title: String) {
+        progressTitle = title
+        exportProgress = 0
+        exportStarted = .now
+    }
+
+    /// Writes the clip as it looks in the preview, moving the progress ring.
+    func render(_ clip: Clip, to destination: URL) async throws {
+        guard let videoURL else { return }
+        let captions = Captions.make(cues, from: clip.start, to: clip.end,
+                                     style: captionStyle, family: captionFamily,
+                                     offsets: clip.captionOffsets ?? [:])
+        try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
+                                        zoom: clip.zoom, pan: clip.pan,
+                                        captions: captions, face: clip.face,
+                                        audioTrack: audioTrack, to: destination) { [weak self] done in
+            Task { @MainActor in
+                // A late report must not bring the ring back.
+                if self?.exportProgress != nil { self?.exportProgress = done }
+            }
         }
     }
 

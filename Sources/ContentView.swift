@@ -32,12 +32,15 @@ struct ContentView: View {
             } else {
                 mainWindow
             }
+            ScheduleSheet(model: model)
             if let progress = model.exportProgress {
-                ExportProgressView(progress: progress, started: model.exportStarted)
+                ExportProgressView(title: model.progressTitle, progress: progress, started: model.exportStarted)
                     .transition(.opacity)
             } else if let file = model.exported {
                 ExportDoneView(file: file) { model.exported = nil }
                     .transition(.opacity)
+            } else if let scheduled = model.scheduled {
+                ScheduledView(scheduled: scheduled) { model.scheduled = nil }
             }
             if splash {
                 SplashView { withAnimation(.easeOut(duration: 0.3)) { splash = false } }
@@ -57,6 +60,10 @@ struct ContentView: View {
         .frame(minWidth: 1100, minHeight: 700)
         .onChange(of: model.clips.map(\.id)) { startingOver = false }
         .onChange(of: model.opened) { startingOver = false }
+        .task(id: model.clips.map(\.id)) { await model.checkPublished() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.checkPublished() }
+        }
         // A project double-clicked in Finder.
         .onOpenURL { model.open(project: $0) }
     }
@@ -233,6 +240,7 @@ struct ContentView: View {
             // In a right-to-left block, "leading" is the right edge.
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.layoutDirection, clip.title.isRightToLeft ? .rightToLeft : .leftToRight)
+            if let upload = clip.upload { uploadMark(upload) }
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,6 +248,18 @@ struct ContentView: View {
         .box(selected ? Theme.accent.opacity(0.2) : Theme.container,
              border: selected ? Theme.accent.opacity(0.6) : Theme.outlineVariant.opacity(0.3), radius: 8)
         .contentShape(Rectangle())
+    }
+
+    /// Green once YouTube shows the short to everyone, yellow until then.
+    private func uploadMark(_ upload: Clip.Upload) -> some View {
+        let when = upload.publishAt.formatted(date: .abbreviated, time: .shortened)
+        let due = upload.publishAt <= .now
+        return Label(upload.published ? "Published · \(when)"
+                        : due ? "Not public yet · \(when)" : "Scheduled · \(when)",
+                     systemImage: "checkmark.circle.fill")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(upload.published ? Theme.published : Theme.accent)
+            .padding(.top, 2)
     }
 
     /// A crown for the clip to post first, medals for second and third.
@@ -429,6 +449,8 @@ struct ContentView: View {
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(model.selectedClip == nil || model.busy)
+            ShareButton(youTube: model.shareToYouTube)
+                .disabled(model.selectedClip == nil || model.busy)
         }
         .padding(16)
     }

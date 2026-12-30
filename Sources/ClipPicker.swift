@@ -19,6 +19,15 @@ struct Clip: Identifiable, Equatable, Codable {
     /// Caption lines dragged from their usual place, keyed by the line's start time.
     /// In frame pixels, y upwards. Optional, so work saved without it still loads.
     var captionOffsets: [Double: CGSize]?
+    /// Set once the clip is on YouTube. Optional, so work saved without it still loads.
+    var upload: Upload?
+
+    struct Upload: Equatable, Codable {
+        var video: String
+        var publishAt: Date
+        /// True only once YouTube has said so; the time passing is not enough.
+        var published = false
+    }
 }
 
 struct BoreshError: LocalizedError {

@@ -3,6 +3,7 @@ import SwiftUI
 /// Covers the window while a short is exporting: a gold ring with how much is
 /// done, how much is left and roughly how long that will take.
 struct ExportProgressView: View {
+    let title: String
     let progress: Double
     let started: Date
 
@@ -20,7 +21,7 @@ struct ExportProgressView: View {
         ZStack {
             Color.black.opacity(0.65).contentShape(Rectangle())
             VStack(spacing: 20) {
-                Text("Exporting Short").font(.system(size: 15, weight: .semibold))
+                Text(title).font(.system(size: 15, weight: .semibold))
                 ZStack {
                     Circle().stroke(Theme.containerHighest, lineWidth: 12)
                     Circle()
@@ -51,7 +52,7 @@ struct ExportProgressView: View {
         }
         .foregroundStyle(Theme.text)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Exporting short")
+        .accessibilityLabel(title)
         .accessibilityValue("\(percent) percent. \(timeLeft)")
     }
 }
