@@ -12,7 +12,7 @@ well with Persian and other right-to-left speech.
 
 - Picks up to five clips with your local [`codex`](https://github.com/openai/codex)
   CLI and ranks them in the order to post.
-- Suggests a title and description for each clip, ready to copy.
+- Suggests a title and description for each clip with `codex`, ready to copy.
 - Previews each clip and exports it as a 1080×1920 MP4.
 - Zooms from the whole frame to a full 9:16 crop, moves left or right, or
   follows your face.

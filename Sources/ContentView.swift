@@ -264,7 +264,8 @@ struct ContentView: View {
             .box(Theme.container, border: Theme.outlineVariant.opacity(0.4), radius: 8)
             .disabled(model.videoURL == nil)
             if let clip = model.selectedClip {
-                PostTextView(clip: clip).id(clip.id)  // a new clip starts scrolled to the top
+                PostTextView(clip: clip, busy: model.busy) { Task { await model.writePostText() } }
+                    .id(clip.id)  // a new clip starts scrolled to the top
             }
         }
         .padding(16)

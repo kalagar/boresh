@@ -235,6 +235,29 @@ final class AppModel {
         }
     }
 
+    /// Replaces the selected clip's title and description, leaving its framing alone.
+    func writePostText() async {
+        guard let clip = selectedClip else { return }
+        let spoken = cues.filter { $0.end > clip.start && $0.start < clip.end }
+            .map(\.text).joined(separator: "\n")
+        guard !spoken.isEmpty else {
+            status = "The transcript has no lines for this clip."
+            return
+        }
+        busy = true
+        defer { busy = false }
+        status = "Asking Codex for a title and description."
+        do {
+            let text = try await ClipPicker.write(clipText: spoken)
+            guard let i = clips.firstIndex(where: { $0.id == clip.id }) else { return }
+            clips[i].title = text.title
+            clips[i].postDescription = text.description
+            status = "Title and description written."
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
     func select(_ clip: Clip) {
         selection = clip.id
         player.pause()

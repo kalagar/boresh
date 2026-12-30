@@ -46,10 +46,24 @@ enum ClipPicker {
         }
     }
 
-    /// Sends the prompt and transcript to the local `codex` CLI.
+    struct PostText: Decodable {
+        let title, description: String
+    }
+
     static func pick(transcript: String, duration: Double) async throws -> [Clip] {
-        guard let prompt = Bundle.main.url(forResource: "prompt", withExtension: "md"),
-              let schema = Bundle.main.url(forResource: "schema", withExtension: "json")
+        try decode(await ask("prompt", schema: "schema", about: transcript), duration: duration)
+    }
+
+    /// A new title and description for one clip, from the words spoken in it.
+    static func write(clipText: String) async throws -> PostText {
+        try JSONDecoder().decode(PostText.self,
+                                 from: await ask("post-prompt", schema: "post-schema", about: clipText))
+    }
+
+    /// Sends a prompt and subtitles to the local `codex` CLI and returns its JSON.
+    private static func ask(_ name: String, schema schemaName: String, about text: String) async throws -> Data {
+        guard let prompt = Bundle.main.url(forResource: name, withExtension: "md"),
+              let schema = Bundle.main.url(forResource: schemaName, withExtension: "json")
         else { throw BoreshError("The prompt files are missing from the app.") }
 
         let dir = FileManager.default.temporaryDirectory
@@ -58,9 +72,9 @@ enum ClipPicker {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let input = dir.appending(path: "input.txt")
-        let output = dir.appending(path: "clips.json")
+        let output = dir.appending(path: "answer.json")
         let log = dir.appending(path: "codex.log")
-        try (String(contentsOf: prompt, encoding: .utf8) + transcript)
+        try (String(contentsOf: prompt, encoding: .utf8) + text)
             .write(to: input, atomically: true, encoding: .utf8)
         _ = FileManager.default.createFile(atPath: log.path, contents: nil)
 
@@ -90,6 +104,6 @@ enum ClipPicker {
             let tail = (try? String(contentsOf: log, encoding: .utf8))?.suffix(600) ?? ""
             throw BoreshError("codex failed (exit \(status)).\n\(tail)")
         }
-        return try decode(data, duration: duration)
+        return data
     }
 }

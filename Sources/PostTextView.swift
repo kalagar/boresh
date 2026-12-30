@@ -4,6 +4,8 @@ import SwiftUI
 /// The suggested title and description of a clip, each ready to copy.
 struct PostTextView: View {
     let clip: Clip
+    let busy: Bool
+    let generate: () -> Void
     /// The text last copied, to confirm it on its button.
     @State private var copied: String?
 
@@ -17,10 +19,15 @@ struct PostTextView: View {
                 ScrollView { content(text, size: 12) }
                     .frame(height: 88)
             } else {
-                Text("No description was saved for this clip. Press Find Clips again to get one.")
+                Text("This clip has no description yet.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textSecondary)
             }
+            Button(clip.postDescription == nil ? "Generate with Codex" : "Regenerate with Codex",
+                   action: generate)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(busy ? Theme.outline : Theme.accentLight)
+                .disabled(busy)
         }
         .padding(16)
         .box(Theme.container, border: Theme.outlineVariant.opacity(0.4), radius: 8)

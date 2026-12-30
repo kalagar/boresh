@@ -187,5 +187,9 @@ final class BoreshTests: XCTestCase {
             .joined(separator: "\n")
         let clips = try await ClipPicker.pick(transcript: transcript, duration: 80)
         XCTAssertFalse(clips.isEmpty)
+        XCTAssertFalse(clips.first?.postDescription?.isEmpty ?? true)
+        let text = try await ClipPicker.write(clipText: lines.joined(separator: "\n"))
+        XCTAssertFalse(text.title.isEmpty)
+        XCTAssertFalse(text.description.isEmpty)
     }
 }
