@@ -6,6 +6,28 @@ enum Thumbnail {
     /// Where thumbnails lived before each project kept its own.
     static let oldFolder = URL.applicationSupportDirectory.appending(path: "Boresh/thumbnails")
 
+    /// Your portrait (`portrait.png`) and brand guides (`*.md`) for thumbnails.
+    /// Outside the app and the repository; the files may be links to your originals.
+    static let brandFolder = URL.applicationSupportDirectory.appending(path: "Boresh/brand")
+
+    /// Copies the brand files into `dir` and returns their names, none without a folder.
+    /// A portrait alone or guides alone, or a broken link, is an error rather than
+    /// a thumbnail that is quietly off brand.
+    static func copyBrand(from folder: URL = brandFolder, to dir: URL) throws -> [String] {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { $0 == "portrait.png" || $0.hasSuffix(".md") }
+            .sorted()
+        guard names.contains("portrait.png"), names.count > 1 else {
+            throw BoreshError("\(folder.path) needs portrait.png and at least one .md brand guide.")
+        }
+        for name in names {
+            // Read and write, because copying a link would copy only the link.
+            try Data(contentsOf: folder.appending(path: name)).write(to: dir.appending(path: name))
+        }
+        return names
+    }
+
     /// The video's picture at `time`, upright, as JPEG.
     static func frame(of video: URL, at time: Double) async throws -> Data {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: video))

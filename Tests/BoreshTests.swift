@@ -62,6 +62,28 @@ final class BoreshTests: XCTestCase {
         XCTAssertThrowsError(try Thumbnail.finish(Data("not a picture".utf8)))
     }
 
+    func testBrandFilesAreCopiedThroughLinks() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: "boresh-test-\(UUID().uuidString)")
+        let brand = root.appending(path: "brand"), work = root.appending(path: "work")
+        for folder in [brand, work] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        defer { try? files.removeItem(at: root) }
+
+        XCTAssertEqual(try Thumbnail.copyBrand(from: root.appending(path: "none"), to: work), [])
+
+        let original = root.appending(path: "me.png")
+        try Data("photo".utf8).write(to: original)
+        try files.createSymbolicLink(at: brand.appending(path: "portrait.png"), withDestinationURL: original)
+        XCTAssertThrowsError(try Thumbnail.copyBrand(from: brand, to: work))
+
+        try Data("rules".utf8).write(to: brand.appending(path: "bible.md"))
+        XCTAssertEqual(try Thumbnail.copyBrand(from: brand, to: work), ["bible.md", "portrait.png"])
+        XCTAssertEqual(try Data(contentsOf: work.appending(path: "portrait.png")), Data("photo".utf8))
+
+        try files.removeItem(at: original)
+        XCTAssertThrowsError(try Thumbnail.copyBrand(from: brand, to: work))
+    }
+
     /// Set BORESH_LIVE_CODEX=1 to call the real codex CLI (uses your quota).
     func testThumbnailWithRealCodex() async throws {
         guard ProcessInfo.processInfo.environment["BORESH_LIVE_CODEX"] == "1" else {
@@ -72,7 +94,9 @@ final class BoreshTests: XCTestCase {
             of: plain, colorSpace: CGColorSpaceCreateDeviceRGB()))
         let picture = try await ClipPicker.thumbnail(
             title: "Test your backups", clipText: "A backup you never restored is only a hope.", frame: frame)
-        XCTAssertNoThrow(try Thumbnail.finish(picture))
+        let result = XCTAttachment(data: try Thumbnail.finish(picture), uniformTypeIdentifier: "public.jpeg")
+        result.lifetime = .keepAlways
+        add(result)
     }
 
     func testZoomScaleGoesFromFitToCover() {

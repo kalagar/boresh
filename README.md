@@ -88,6 +88,17 @@ A project is one `.boresh` file in Finder, holding the clips, their framing and
 captions, the transcript and the thumbnails. The video itself is not copied: if
 Boresh cannot find it, it asks where it is.
 
+## Thumbnail branding
+
+To have every thumbnail show you and follow your brand, put these in
+`~/Library/Application Support/Boresh/brand/`:
+
+- `portrait.png`, a photo of you;
+- one or more `.md` brand guides.
+
+Links to files kept elsewhere work too. Without the folder, thumbnails are drawn
+from the video frame alone.
+
 ## Transcript format
 
 A text file with the start time and the words on the same line:
@@ -103,7 +114,8 @@ A line lasts until the next one starts. SRT and VTT files are not supported yet.
 
 The video file stays on your Mac; a YouTube link is downloaded straight to it. **Find Clips** sends the transcript text to
 OpenAI through `codex`. Generating a thumbnail also sends one frame of the clip
-and the words spoken in it. Both use your Codex quota.
+and the words spoken in it, plus your brand files if you added them. Both use your
+Codex quota.
 
 ## Development
 

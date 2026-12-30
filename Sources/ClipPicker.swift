@@ -71,8 +71,11 @@ enum ClipPicker {
             try frame.write(to: dir.appending(path: "frame.jpg"))
             // Writable only so Codex can put the picture in this folder.
             // -i takes several values, so another option has to follow it.
-            try await run(#"-i frame.jpg -s workspace-write -o answer.txt"#, in: dir,
-                          input: prompt("thumbnail-prompt") + "TITLE: \(title)\n\nSUBTITLES:\n\(clipText)")
+            let brand = try Thumbnail.copyBrand(to: dir)
+            let images = brand.isEmpty ? "frame.jpg" : "frame.jpg portrait.png"
+            let rules = brand.isEmpty ? "" : try prompt("thumbnail-brand-prompt")
+            try await run("-i \(images) -s workspace-write -o answer.txt", in: dir,
+                          input: prompt("thumbnail-prompt") + rules + "TITLE: \(title)\n\nSUBTITLES:\n\(clipText)")
             guard let picture = try? Data(contentsOf: dir.appending(path: "thumbnail.png")) else {
                 let answer = (try? String(contentsOf: dir.appending(path: "answer.txt"), encoding: .utf8)) ?? ""
                 throw BoreshError("Codex made no thumbnail. \(answer.suffix(300))")
