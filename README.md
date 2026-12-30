@@ -33,17 +33,27 @@ The screenshots use sample data.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
 - The `codex` CLI, installed and signed in
 
-## Build and install
+## Install
 
-There is no signed download yet, so build it yourself:
+There is no signed download yet, so the script builds the app on your Mac:
 
 ```bash
 git clone https://github.com/kalagar/boresh.git
 cd boresh
-xcodegen
-xcodebuild -project Boresh.xcodeproj -scheme Boresh -configuration Release -derivedDataPath build build
-cp -R build/Build/Products/Release/Boresh.app /Applications/
+./install.sh
 ```
+
+It puts Boresh in `/Applications`. Set `INSTALL_DIR` to use another folder.
+
+## Update
+
+Quit Boresh, then run this in the `boresh` folder:
+
+```bash
+git pull && ./install.sh
+```
+
+The app does not check for updates itself.
 
 ## Transcript format
 
