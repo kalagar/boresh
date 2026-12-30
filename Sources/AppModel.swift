@@ -505,14 +505,15 @@ final class AppModel {
             open(project: folder)
             if project?.folder == folder { return true }
         }
-        // Leave the old project first, so nothing here is written into it.
+        // Leave the old project first, so nothing here is written into it. The clips
+        // go before it: without a project, any change with clips makes a new one.
+        clips = []
         if project != nil {
             project = nil
             transcriptURL = nil
             cues = []
         }
         videoURL = url
-        clips = []
         audioTracks = []
         audioTrack = nil
         selection = nil

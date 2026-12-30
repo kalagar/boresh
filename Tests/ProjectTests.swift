@@ -54,6 +54,11 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(Project.freeFolder(for: first.video, in: root).lastPathComponent, "talk 2.boresh")
     }
 
+    func testProjectNameLeavesOutTheYouTubeID() {
+        let video = root.appending(path: "A talk [U1UngPhqdrk].mp4")
+        XCTAssertEqual(Project.freeFolder(for: video, in: root).lastPathComponent, "A talk.boresh")
+    }
+
     func testMoveTakesEverythingAlong() throws {
         var moved = try project()
         let old = moved.folder

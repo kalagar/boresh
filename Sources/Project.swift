@@ -35,7 +35,9 @@ struct Project {
 
     /// A project folder for a new video, not yet taken by another project.
     static func freeFolder(for video: URL, in parent: URL = defaultFolder) -> URL {
+        // Without the video id a YouTube download adds.
         let name = video.deletingPathExtension().lastPathComponent
+            .replacing(/\s\[[A-Za-z0-9_-]{11}\]/, with: "")
         var folder = parent.appending(path: "\(name).\(fileExtension)")
         var number = 2
         while FileManager.default.fileExists(atPath: folder.path) {
