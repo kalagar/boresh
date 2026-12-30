@@ -25,23 +25,116 @@ enum YouTube {
         return url
     }
 
-    struct Info: Decodable {
-        struct Track: Decodable {}
+    struct Info: Decodable, Equatable, Sendable {
+        struct Track: Decodable, Equatable {}
+        struct Format: Decodable, Equatable {
+            let acodec, vcodec, ext, language: String?
+            let languagePreference: Int?
+
+            enum CodingKeys: String, CodingKey {
+                case acodec, vcodec, ext, language
+                case languagePreference = "language_preference"
+            }
+        }
         let id, title: String
         let language: String?
         let subtitles: [String: [Track]]?
         let automaticCaptions: [String: [Track]]?
+        var formats: [Format]?
 
         enum CodingKeys: String, CodingKey {
-            case id, title, language, subtitles
+            case id, title, language, subtitles, formats
             case automaticCaptions = "automatic_captions"
         }
+    }
+
+    /// A sound track on offer: the original or a dub.
+    struct Audio: Hashable, Sendable {
+        let code: String
+        let original: Bool
+        var name: String { (Language.name(code) ?? code) + (original ? " (original)" : "") }
+    }
+
+    /// A caption track on offer.
+    struct Subtitle: Hashable, Sendable {
+        let code: String
+        let automatic, translated: Bool
+        var name: String {
+            let language = Language.name(code.replacingOccurrences(of: "-orig", with: "")) ?? code
+            return language + (translated ? " (auto-translated)" : automatic ? " (automatic)" : "")
+        }
+    }
+
+    /// What a link offers, kept until the user has chosen.
+    struct Listing: Equatable, Sendable {
+        let info: Info
+        /// What `yt-dlp` said, handed back to it for the download.
+        let data: Data
+        var audios: [Audio] { YouTube.audios(info) }
+        var subtitles: [Subtitle] { YouTube.subtitles(info) }
+        var hasChoice: Bool { audios.count > 1 || subtitles.count > 1 }
+        /// Persian when there is a Persian dub, else the original.
+        var defaultAudio: Audio? { audios.first { Language.isPersian($0.code) } ?? audios.first { $0.original } }
+        func defaultSubtitle(for audio: Audio?) -> Subtitle? { YouTube.defaultSubtitle(info, audio: audio) }
+    }
+
+    /// Language codes go into `yt-dlp` options, so only plain ones are used.
+    private static func plain(_ code: String) -> Bool { code.wholeMatch(of: /[A-Za-z0-9-]{1,20}/) != nil }
+
+    private static func base(_ code: String) -> String { String(code.prefix { $0 != "-" }) }
+
+    /// Empty unless there is more than one language to choose from.
+    static func audios(_ info: Info) -> [Audio] {
+        var original: [String: Bool] = [:]
+        for format in info.formats ?? [] {
+            guard format.vcodec == "none", format.acodec != "none", format.ext == "m4a",
+                  let code = format.language, plain(code) else { continue }
+            original[code] = original[code] == true || (format.languagePreference ?? 0) > 0
+        }
+        guard original.count > 1 else { return [] }
+        return original.map { Audio(code: $0.key, original: $0.value) }.sorted { $0.name < $1.name }
+    }
+
+    /// The creator's own tracks, the automatic one of the speech, and YouTube's
+    /// translations into Persian and the dubbed languages.
+    static func subtitles(_ info: Info) -> [Subtitle] {
+        let manual = (info.subtitles ?? [:]).keys.filter { $0 != "live_chat" && plain($0) }
+        let automatic = Set((info.automaticCaptions ?? [:]).keys.filter(plain))
+        let original = automatic.sorted().first { $0.hasSuffix("-orig") }
+        let spoken = original.map { String($0.dropLast(5)) } ?? info.language
+        var list = manual.map { Subtitle(code: $0, automatic: false, translated: false) }
+        var covered = Set(manual.map(base))
+        if let original {
+            list.append(Subtitle(code: original, automatic: true, translated: false))
+            covered.insert(base(original))
+        }
+        for code in ["fa"] + audios(info).map(\.code) where !covered.contains(base(code)) {
+            guard let found = automatic.contains(code) ? code
+                    : automatic.contains(base(code)) ? base(code) : nil else { continue }
+            list.append(Subtitle(code: found, automatic: true,
+                                 translated: spoken.map { base($0) != base(found) } ?? false))
+            covered.insert(base(found))
+        }
+        return list.sorted { $0.name < $1.name }
+    }
+
+    /// Persian text when the video has it, else text matching the chosen sound.
+    static func defaultSubtitle(_ info: Info, audio: Audio?) -> Subtitle? {
+        let list = subtitles(info)
+        func first(_ language: String, where matches: (Subtitle) -> Bool = { _ in true }) -> Subtitle? {
+            list.first { base($0.code) == base(language) && matches($0) }
+        }
+        // A translation is only the first choice when the sound is Persian too.
+        if let persian = first("fa", where: { !$0.translated }) { return persian }
+        if let audio, Language.isPersian(audio.code), let persian = first("fa") { return persian }
+        if let audio, !audio.original, let matching = first(audio.code) { return matching }
+        guard let track = captionTrack(info) else { return nil }
+        return list.first { $0.code == track.language }
     }
 
     /// The caption track in the spoken language: the creator's own if there is one,
     /// else YouTube's automatic one. Translations are never picked.
     static func captionTrack(_ info: Info) -> (language: String, automatic: Bool)? {
-        func base(_ code: String) -> String { String(code.prefix { $0 != "-" }) }
         let manual = (info.subtitles ?? [:]).keys.filter { $0 != "live_chat" }.sorted()
         let automatic = (info.automaticCaptions ?? [:]).keys.sorted()
         // YouTube marks the track transcribed from the audio itself with "-orig".
@@ -101,41 +194,50 @@ enum YouTube {
         return name.isEmpty ? id : "\(name) [\(id)]"
     }
 
-    /// Saves the video and its transcript in `folder`. Files already there are kept.
-    static func download(_ url: URL, to folder: URL, progress: @escaping Progress) async throws -> Result {
+    /// Asks what a link offers, without downloading it.
+    static func read(_ url: URL) async throws -> Listing {
+        let work = try workFolder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        try await run(["--skip-download", "--write-info-json", "-o", "video", "--", url.absoluteString], in: work)
+        let data = try Data(contentsOf: work.appending(path: "video.info.json"))
+        return Listing(info: try JSONDecoder().decode(Info.self, from: data), data: data)
+    }
+
+    private static func workFolder() throws -> URL {
         let work = FileManager.default.temporaryDirectory.appending(path: "boresh-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        return work
+    }
+
+    /// Saves the video with the chosen sound, and the chosen captions as its
+    /// transcript, in `folder`. Files already there are kept.
+    static func download(_ listing: Listing, audio: Audio?, subtitle: Subtitle?, to folder: URL,
+                         progress: @escaping Progress) async throws -> Result {
+        let work = try workFolder()
         defer { try? FileManager.default.removeItem(at: work) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-
-        progress("Reading the link…", nil)
         let infoFile = work.appending(path: "video.info.json")
-        try await run(["--skip-download", "--write-info-json", "-o", "video", "--", url.absoluteString], in: work)
-        let info = try JSONDecoder().decode(Info.self, from: Data(contentsOf: infoFile))
+        try listing.data.write(to: infoFile)
 
-        let name = fileName(title: info.title, id: info.id)
-        let video = folder.appending(path: "\(name).mp4")
+        let name = fileName(title: listing.info.title, id: listing.info.id)
+        // A dub is a file of its own, beside the original.
+        let dub = audio.flatMap { $0.original ? nil : $0.code }
+        let video = folder.appending(path: dub.map { "\(name).\($0).mp4" } ?? "\(name).mp4")
         if !FileManager.default.fileExists(atPath: video.path) {
-            do {
-                try await fetchVideo(["--load-info-json", infoFile.path], to: video, in: work, progress: progress)
-            } catch where error.localizedDescription.contains("HTTP Error 403") {
-                // YouTube sometimes refuses a media link. Reading the video again gets new ones.
-                progress("YouTube refused the download, trying again…", nil)
-                try await fetchVideo(["--", url.absoluteString], to: video, in: work, progress: progress)
-            }
+            try await fetchVideo(infoFile, dub: dub, to: video, in: work, progress: progress)
         }
 
-        let transcriptFile = folder.appending(path: "\(name).txt")
+        guard let subtitle else { return Result(video: video, transcript: nil) }
+        let transcriptFile = folder.appending(path: "\(name).\(subtitle.code).txt")
         if FileManager.default.fileExists(atPath: transcriptFile.path) {
             return Result(video: video, transcript: transcriptFile)
         }
-        guard let track = captionTrack(info) else { return Result(video: video, transcript: nil) }
         progress("Downloading captions…", nil)
         do {
             try await run(["--load-info-json", infoFile.path, "--skip-download",
-                           track.automatic ? "--write-auto-subs" : "--write-subs",
-                           "--sub-langs", track.language, "--sub-format", "json3", "-o", "captions"], in: work)
-            let json = work.appending(path: "captions.\(track.language).json3")
+                           subtitle.automatic ? "--write-auto-subs" : "--write-subs",
+                           "--sub-langs", subtitle.code, "--sub-format", "json3", "-o", "captions"], in: work)
+            let json = work.appending(path: "captions.\(subtitle.code).json3")
             let text = try transcript(json3: Data(contentsOf: json))
             guard !text.isEmpty else { return Result(video: video, transcript: nil) }
             try text.write(to: transcriptFile, atomically: true, encoding: .utf8)
@@ -147,18 +249,24 @@ enum YouTube {
         return Result(video: video, transcript: transcriptFile)
     }
 
-    /// H.264 and AAC, because AVFoundation cannot read WebM. YouTube keeps them in
-    /// separate files above 360p; they are joined here, so ffmpeg is not needed.
-    private static func fetchVideo(_ source: [String], to destination: URL, in work: URL,
+    /// The largest picture AVFoundation can read: H.264 or 8-bit VP9 in MP4, the only
+    /// way to get above 1080p. Not WebM, and not AV1, which needs an M3 Mac. YouTube
+    /// keeps picture and AAC sound in separate files; they are joined here.
+    private static func fetchVideo(_ info: URL, dub: String?, to destination: URL, in work: URL,
                                    progress: @escaping Progress) async throws {
         let list = work.appending(path: "files.txt")
+        let picture = #"bv[ext=mp4][vcodec~='^(avc1|vp0?9(\.00|$))']"#
+        // A dub has no fallback: the ready-made file only has the original sound.
+        let format = dub.map { "(\(picture),ba[acodec^=mp4a][language=\($0)])" }
+            ?? "(\(picture),ba[acodec^=mp4a])/b[ext=mp4]"
         try await run([
-            "-f", "(bv[vcodec^=avc1][height<=1080],ba[ext=m4a])/b[ext=mp4]",
+            "--load-info-json", info.path,
+            "-f", format, "-S", "res,fps,br",
             "-o", "stream.%(format_id)s.%(ext)s",
             "--print-to-file", "after_move:filepath", list.path,
             "--newline", "--progress",
             "--progress-template", "download:boresh %(info.vcodec)s %(progress._percent_str)s",
-        ] + source, in: work) { line in
+        ], in: work) { line in
             let parts = line.split(separator: " ")
             guard parts.count == 3, parts[0] == "boresh",
                   let percent = Double(parts[2].dropLast()) else { return }
@@ -170,6 +278,9 @@ enum YouTube {
         progress("Putting video and audio together…", nil)
         let joined = work.appending(path: "joined.mp4")
         try await join(files, to: joined)
+        if dub != nil, try await AVURLAsset(url: joined).loadTracks(withMediaType: .audio).isEmpty {
+            throw BoreshError("The chosen audio could not be downloaded.")
+        }
         try Task.checkCancellation()
         try FileManager.default.moveItem(at: joined, to: destination)
     }

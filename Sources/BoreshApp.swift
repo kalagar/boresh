@@ -1,9 +1,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import VideoToolbox
 
 @main
 struct BoreshApp: App {
     @State private var model = AppModel()
+
+    /// YouTube's pictures above 1080p are VP9, which macOS only decodes when asked.
+    init() { VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9) }
 
     var body: some Scene {
         WindowGroup {

@@ -403,17 +403,25 @@ struct ContentView: View {
             .tint(Theme.accent)
             .disabled(model.selectedClip == nil || model.busy)
             VStack(spacing: 8) {
-                dropdown("Captions", value: model.captionStyle.rawValue) {
+                Dropdown("Captions", value: model.captionStyle.rawValue) {
                     Picker("Captions", selection: $model.captionStyle) {
                         ForEach(CaptionStyle.allCases) { Text($0.rawValue).tag($0) }
                     }
                 }
-                dropdown("Font", value: model.captionFamily) {
+                Dropdown("Font", value: model.captionFamily) {
                     Picker("Font", selection: $model.captionFamily) {
                         ForEach(Captions.fontFamilies, id: \.self) { Text($0).tag($0) }
                     }
                 }
                 .disabled(model.captionStyle == .off)
+                if !model.audioTracks.isEmpty {
+                    let current = model.audioTrack ?? model.audioTracks[0].id
+                    Dropdown("Audio", value: model.audioTracks.first { $0.id == current }?.name ?? "") {
+                        Picker("Audio", selection: Binding(get: { current }, set: { model.audioTrack = $0 })) {
+                            ForEach(model.audioTracks) { Text($0.name).tag($0.id) }
+                        }
+                    }
+                }
             }
             .disabled(model.busy)
             Button { Task { await model.export() } } label: {
@@ -454,27 +462,6 @@ struct ContentView: View {
                 .onEnded { _ in captionAtDragStart = nil })
             .offset(x: shown.minX * scale, y: (size.height - shown.maxY) * scale)
             .disabled(model.busy)
-    }
-
-    /// A menu as wide as its panel, showing the current choice.
-    private func dropdown(_ label: String, value: String,
-                          @ViewBuilder choices: () -> some View) -> some View {
-        Menu {
-            choices().pickerStyle(.inline).labelsHidden()
-        } label: {
-            HStack(spacing: 8) {
-                Text(label).foregroundStyle(Theme.textSecondary)
-                Spacer()
-                Text(value).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").foregroundStyle(Theme.textSecondary)
-            }
-            .font(.system(size: 11, weight: .medium))
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .box(Theme.containerHigh, border: Theme.outlineVariant.opacity(0.5), radius: 4)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(label): \(value)")
     }
 
     private func framingHeader(_ label: String, value: String, reset: String, canReset: Bool,

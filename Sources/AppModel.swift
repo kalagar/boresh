@@ -15,14 +15,34 @@ final class AppModel {
     var busy = false
     /// The clip whose thumbnail Codex is drawing, and since when.
     var thumbnailInProgress: (clip: Clip.ID, started: Date)?
-    var youtubeLink = ""
+    var youtubeLink = "" {
+        // The choices on screen belong to the link as it was.
+        didSet { if case .choosing = download { download = .idle } }
+    }
     var download = Download.idle
+    var youtubeAudio: YouTube.Audio? {
+        didSet {
+            guard case let .choosing(listing) = download, youtubeAudio != oldValue else { return }
+            youtubeSubtitle = listing.defaultSubtitle(for: youtubeAudio)
+        }
+    }
+    var youtubeSubtitle: YouTube.Subtitle?
+    /// Sound tracks of the loaded video, empty when it has only one.
+    private(set) var audioTracks: [AudioTrack] = []
+    var audioTrack: Int32? {
+        didSet {
+            guard audioTrack != oldValue else { return }
+            save()
+            Task { await useAudioTrack() }
+        }
+    }
     private var downloadTask: Task<Void, Never>?
 
     /// Where a YouTube link stands, as the start screen shows it.
     enum Download: Equatable {
         case idle
         case running(String, Double?)
+        case choosing(YouTube.Listing)
         case noCaptions
         case failed(String)
 
@@ -183,6 +203,7 @@ final class AppModel {
         current.clips = clips
         current.captionStyle = captionStyle
         current.captionFamily = captionFamily
+        current.audioTrack = audioTrack
         do {
             try current.write()
             project = current
@@ -275,6 +296,7 @@ final class AppModel {
         defer { restoring = false }
         load(video: found.video)
         project = found
+        audioTrack = found.audioTrack
         transcriptURL = found.transcript
         captionStyle = found.captionStyle ?? captionStyle
         captionFamily = found.captionFamily ?? captionFamily
@@ -341,10 +363,14 @@ final class AppModel {
         recentProjects = RecentProjects.list()
     }
 
-    /// A recent project already made from this video.
-    private func projectFolder(for video: URL) -> URL? {
-        recentProjects.first {
-            (try? Project.read($0))?.video.standardizedFileURL.path == video.standardizedFileURL.path
+    /// A recent project already made from this video, and from the same text
+    /// when a transcript is given.
+    private func projectFolder(for video: URL, transcript: URL? = nil) -> URL? {
+        let text = transcript.flatMap { try? Data(contentsOf: $0) }
+        return recentProjects.first {
+            guard let found = try? Project.read($0),
+                  found.video.standardizedFileURL.path == video.standardizedFileURL.path else { return false }
+            return text == nil || found.transcript.flatMap { try? Data(contentsOf: $0) } == text
         }
     }
 
@@ -392,19 +418,61 @@ final class AppModel {
         status = ""
         download = .running("Reading the link…", nil)
         downloadTask = Task {
-            await fetch(url)
+            await read(url)
+            busy = false
+        }
+    }
+
+    /// Downloads with the audio and captions chosen on the start screen.
+    func confirmDownload() {
+        guard !busy, case let .choosing(listing) = download else { return }
+        busy = true
+        status = ""
+        download = .running("Downloading…", nil)
+        downloadTask = Task {
+            await fetch(listing)
             busy = false
         }
     }
 
     func cancelDownload() {
         downloadTask?.cancel()
+        if case .choosing = download { download = .idle }
     }
 
-    private func fetch(_ url: URL) async {
+    /// Stops to ask only when there is something to choose.
+    private func read(_ url: URL) async {
+        do {
+            let listing = try await YouTube.read(url)
+            try Task.checkCancellation()
+            youtubeAudio = listing.defaultAudio
+            youtubeSubtitle = listing.defaultSubtitle(for: youtubeAudio)
+            if listing.hasChoice {
+                download = .choosing(listing)
+            } else {
+                await fetch(listing)
+            }
+        } catch {
+            downloadFailed(error)
+        }
+    }
+
+    private func downloadFailed(_ error: Error) {
+        if error is CancellationError {
+            download = .idle
+            return
+        }
+        let message = error.localizedDescription
+        download = .failed(message.hasPrefix("yt-dlp is not installed") ? message
+                           : "Could not download this link.")
+        status = message
+    }
+
+    private func fetch(_ listing: YouTube.Listing) async {
         let folder = URL.moviesDirectory.appending(path: "Boresh")
         do {
-            let result = try await YouTube.download(url, to: folder) { [weak self] step, fraction in
+            let result = try await YouTube.download(listing, audio: youtubeAudio, subtitle: youtubeSubtitle,
+                                                    to: folder) { [weak self] step, fraction in
                 Task { @MainActor in
                     // A late report must not bring the progress bar back.
                     if self?.download.running == true { self?.download = .running(step, fraction) }
@@ -412,7 +480,10 @@ final class AppModel {
             }
             // open(project:) does nothing while busy.
             busy = false
-            if load(video: result.video) { return }
+            if load(video: result.video, transcript: result.transcript) {
+                download = .idle
+                return
+            }
             busy = true
             // Never leave the transcript of an earlier video beside this one.
             transcriptURL = result.transcript
@@ -422,20 +493,15 @@ final class AppModel {
             } else {
                 download = result.transcript == nil ? .noCaptions : .idle
             }
-        } catch is CancellationError {
-            download = .idle
         } catch {
-            let message = error.localizedDescription
-            download = .failed(message.hasPrefix("yt-dlp is not installed") ? message
-                               : "Could not download this link.")
-            status = message
+            downloadFailed(error)
         }
     }
 
     /// Takes a new video, or reopens its project. True when a project was reopened.
     @discardableResult
-    private func load(video url: URL) -> Bool {
-        if !restoring, let folder = projectFolder(for: url) {
+    private func load(video url: URL, transcript: URL? = nil) -> Bool {
+        if !restoring, let folder = projectFolder(for: url, transcript: transcript) {
             open(project: folder)
             if project?.folder == folder { return true }
         }
@@ -447,6 +513,8 @@ final class AppModel {
         }
         videoURL = url
         clips = []
+        audioTracks = []
+        audioTrack = nil
         selection = nil
         status = ""
         duration = 0
@@ -455,6 +523,12 @@ final class AppModel {
         Task {
             let loaded = try? await AVURLAsset(url: url).load(.duration).seconds
             if videoURL == url { duration = loaded ?? 0 }
+            let tracks = await AudioTrack.list(of: url)
+            if videoURL == url {
+                audioTracks = tracks
+                // Persian when the video has it; a saved project keeps its choice.
+                if audioTrack == nil, let persian = tracks.first(where: \.persian) { audioTrack = persian.id }
+            }
             // The displayed shape, after any rotation recorded in the file.
             guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
                   let (natural, transform) = try? await track.load(.naturalSize, .preferredTransform),
@@ -463,6 +537,20 @@ final class AppModel {
             if shown.width != 0 && shown.height != 0 { videoAspect = abs(shown.width / shown.height) }
         }
         return false
+    }
+
+    /// Plays the video with the chosen sound, from where it was.
+    private func useAudioTrack() async {
+        guard let videoURL, let audioTrack,
+              let asset = try? await AudioTrack.asset(videoURL, only: audioTrack),
+              self.videoURL == videoURL, self.audioTrack == audioTrack else { return }
+        let time = currentTime
+        player.pause()
+        player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+        if let clip = selectedClip {
+            player.currentItem?.forwardPlaybackEndTime = CMTime(seconds: clip.end, preferredTimescale: 600)
+        }
+        seek(to: time)
     }
 
     func chooseTranscript() {
@@ -617,7 +705,8 @@ final class AppModel {
                                          offsets: clip.captionOffsets ?? [:])
             try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
                                             zoom: clip.zoom, pan: clip.pan,
-                                            captions: captions, face: clip.face, to: destination) { [weak self] done in
+                                            captions: captions, face: clip.face,
+                                            audioTrack: audioTrack, to: destination) { [weak self] done in
                 Task { @MainActor in
                     // A late report must not bring the ring back.
                     if self?.exportProgress != nil { self?.exportProgress = done }

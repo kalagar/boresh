@@ -235,6 +235,42 @@ final class BoreshTests: XCTestCase {
         XCTAssertNil(try pick("fa", manual: ["en"], auto: []))
     }
 
+    func testPersianAudioAndCaptionsAreTheDefault() throws {
+        func listing(dubs: [String], manual: [String], auto: [String]) throws -> YouTube.Listing {
+            func tracks(_ keys: [String]) -> [String: [String]] {
+                Dictionary(uniqueKeysWithValues: keys.map { ($0, []) })
+            }
+            let formats = dubs.enumerated().map { index, code -> [String: Any] in
+                ["vcodec": "none", "acodec": "mp4a", "ext": "m4a", "language": code,
+                 "language_preference": index == 0 ? 10 : -1]
+            }
+            let data = try JSONSerialization.data(withJSONObject: [
+                "id": "i", "title": "t", "language": dubs.first ?? "en", "formats": formats,
+                "subtitles": tracks(manual), "automatic_captions": tracks(auto),
+            ])
+            return YouTube.Listing(info: try JSONDecoder().decode(YouTube.Info.self, from: data), data: data)
+        }
+        func defaults(_ listing: YouTube.Listing) -> [String?] {
+            let audio = listing.defaultAudio
+            return [audio?.code, listing.defaultSubtitle(for: audio)?.code]
+        }
+        // A Persian dub wins, with Persian text even if only YouTube's translation exists.
+        XCTAssertEqual(defaults(try listing(dubs: ["en", "de", "fa"], manual: [], auto: ["en-orig", "fa", "de"])),
+                       ["fa", "fa"])
+        // Without a dub: the original sound, with the creator's Persian text.
+        XCTAssertEqual(defaults(try listing(dubs: ["en", "de"], manual: ["en", "fa"], auto: ["en-orig"])),
+                       ["en", "fa"])
+        // A translation is offered, but not picked for sound in another language.
+        let translated = try listing(dubs: [], manual: [], auto: ["en-orig", "en", "fa", "fr"])
+        XCTAssertEqual(defaults(translated), [nil, "en-orig"])
+        XCTAssertEqual(translated.subtitles.map(\.name), ["English (automatic)", "Persian (auto-translated)"])
+        // Choosing another dub brings its text along.
+        let dubbed = try listing(dubs: ["en", "de"], manual: ["en", "de"], auto: [])
+        XCTAssertEqual(dubbed.defaultSubtitle(for: dubbed.audios.first { $0.code == "de" })?.code, "de")
+        // One language is nothing to choose.
+        XCTAssertFalse(try listing(dubs: ["fa"], manual: [], auto: ["fa-orig", "fa"]).hasChoice)
+    }
+
     func testTranscriptFromYouTubeCaptions() throws {
         let json = #"""
         {"events":[{"tStartMs":0,"dDurationMs":9000,"id":1},
@@ -263,7 +299,13 @@ final class BoreshTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appending(path: "boresh-live-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let steps = OSAllocatedUnfairLock(initialState: [String]())
-        let result = try await YouTube.download(url, to: folder) { step, _ in
+        let listing = try await YouTube.read(url)
+        func download(to folder: URL, progress: @escaping YouTube.Progress) async throws -> YouTube.Result {
+            let audio = listing.defaultAudio
+            return try await YouTube.download(listing, audio: audio, subtitle: listing.defaultSubtitle(for: audio),
+                                              to: folder, progress: progress)
+        }
+        let result = try await download(to: folder) { step, _ in
             steps.withLock { $0.append(step) }
         }
         print("steps", Set(steps.withLock { $0 }), result.video.lastPathComponent, result.captionError ?? "")
@@ -283,7 +325,9 @@ final class BoreshTests: XCTestCase {
 
         // Cancelling stops the tool and leaves no half-written video.
         let other = folder.appending(path: "cancelled")
-        let task = Task { try await YouTube.download(url, to: other) { _, _ in } }
+        let task = Task {
+            try await YouTube.download(listing, audio: nil, subtitle: nil, to: other) { _, _ in }
+        }
         try await Task.sleep(for: .seconds(1))
         task.cancel()
         do {

@@ -81,6 +81,8 @@ struct StartView: View {
                     .onSubmit { model.startDownload() }
                 if model.download.running {
                     smallButton("Cancel") { model.cancelDownload() }
+                } else if case .choosing = model.download {
+                    EmptyView()
                 } else {
                     smallButton("Download") { model.startDownload() }
                         .disabled(model.busy || model.youtubeLink.isEmpty)
@@ -104,11 +106,38 @@ struct StartView: View {
                 ProgressView().progressViewStyle(.linear).tint(Theme.accent)
                 note(step)
             }
+        case let .choosing(listing):
+            choices(listing)
         case .noCaptions:
             note("This video has no captions. Choose a transcript file below.")
         case let .failed(message):
             note(message, .red)
         }
+    }
+
+    /// The audio and captions to download, when the video has more than one.
+    private func choices(_ listing: YouTube.Listing) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !listing.audios.isEmpty {
+                Dropdown("Audio", value: model.youtubeAudio?.name ?? "") {
+                    Picker("Audio", selection: $model.youtubeAudio) {
+                        ForEach(listing.audios, id: \.self) { Text($0.name).tag(Optional($0)) }
+                    }
+                }
+            }
+            if !listing.subtitles.isEmpty {
+                Dropdown("Transcript", value: model.youtubeSubtitle?.name ?? "None") {
+                    Picker("Transcript", selection: $model.youtubeSubtitle) {
+                        ForEach(listing.subtitles, id: \.self) { Text($0.name).tag(Optional($0)) }
+                    }
+                }
+            }
+            HStack {
+                smallButton("Download") { model.confirmDownload() }
+                smallButton("Cancel") { model.cancelDownload() }
+            }
+        }
+        .padding(.top, 4)
     }
 
     private func note(_ text: String, _ colour: Color = Theme.textSecondary) -> some View {

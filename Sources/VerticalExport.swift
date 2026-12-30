@@ -23,9 +23,10 @@ enum VerticalExport {
     /// Writes `start..<end` of `source` as 1080x1920 MP4: the frame, centred
     /// over a blurred, zoomed copy of itself.
     static func export(source: URL, start: Double, end: Double, zoom: Double = 0, pan: Double = 0,
-                       captions: [Caption] = [], face: FaceTrack? = nil, to destination: URL,
+                       captions: [Caption] = [], face: FaceTrack? = nil,
+                       audioTrack: CMPersistentTrackID? = nil, to destination: URL,
                        progress: (@Sendable (Double) -> Void)? = nil) async throws {
-        let asset = AVURLAsset(url: source)
+        let asset = try await AudioTrack.asset(source, only: audioTrack)
         let composition = try await AVMutableVideoComposition.videoComposition(
             with: asset,
             applyingCIFiltersWithHandler: { request in

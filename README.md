@@ -61,10 +61,16 @@ The app does not check for updates itself.
 
 ## YouTube links
 
-Paste a link and press **Download**. The video (H.264, up to 1080p) and its
-transcript are saved in `Movies/Boresh`. Captions come in the video's own
-language, preferring ones the creator uploaded over automatic ones. If there are
-none, choose a transcript file yourself.
+Paste a link and press **Download**. The video (the best quality your Mac can read, up to 4K) and its
+transcript are saved in `Movies/Boresh`.
+
+When a video has dubs or several subtitles, you choose the audio and the
+transcript before the download. Persian is preselected when there is a Persian
+dub or Persian subtitles; otherwise the original audio and its own language. If
+there are no captions, choose a transcript file yourself.
+
+A local video with several audio tracks gets an **Audio** menu under the caption
+options; the preview and the export use that track.
 
 YouTube changes often: if downloads start failing, run `brew upgrade yt-dlp`.
 YouTube's terms restrict downloading, so use it for videos you have the right to.

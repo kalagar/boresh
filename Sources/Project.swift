@@ -13,6 +13,8 @@ struct Project {
     var clips: [Clip] = []
     var captionStyle: CaptionStyle?
     var captionFamily: String?
+    /// The sound track chosen, when the video has several.
+    var audioTrack: Int32?
 
     var name: String { folder.deletingPathExtension().lastPathComponent }
     var thumbnails: URL { folder.appending(path: "thumbnails") }
@@ -26,6 +28,7 @@ struct Project {
         var transcript: String?
         var clips: [Clip]
         var captionStyle, captionFamily: String?
+        var audioTrack: Int32?
     }
 
     private static func manifest(_ folder: URL) -> URL { folder.appending(path: "project.json") }
@@ -59,7 +62,7 @@ struct Project {
                        transcript: file.transcript.map { folder.appending(path: inside($0)) },
                        clips: clips,
                        captionStyle: file.captionStyle.flatMap(CaptionStyle.init),
-                       captionFamily: file.captionFamily)
+                       captionFamily: file.captionFamily, audioTrack: file.audioTrack)
     }
 
     /// Writes the project, copying the transcript in when it comes from elsewhere.
@@ -82,7 +85,8 @@ struct Project {
         }
         let file = File(videoBookmark: try? video.bookmarkData(), videoPath: video.path,
                         transcript: inside, clips: clips,
-                        captionStyle: captionStyle?.rawValue, captionFamily: captionFamily)
+                        captionStyle: captionStyle?.rawValue, captionFamily: captionFamily,
+                        audioTrack: audioTrack)
         try JSONEncoder().encode(file).write(to: Self.manifest(folder), options: .atomic)
     }
 
