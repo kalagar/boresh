@@ -13,6 +13,8 @@ final class AppModel {
     var selection: Clip.ID?
     var status = ""
     var busy = false
+    /// The clip whose thumbnail Codex is drawing, and since when.
+    var thumbnailInProgress: (clip: Clip.ID, started: Date)?
     /// 0...1 while a short is being written, nil otherwise.
     var exportProgress: Double?
     var exportStarted = Date.now
@@ -238,8 +240,7 @@ final class AppModel {
     /// Replaces the selected clip's title and description, leaving its framing alone.
     func writePostText() async {
         guard let clip = selectedClip else { return }
-        let spoken = cues.filter { $0.end > clip.start && $0.start < clip.end }
-            .map(\.text).joined(separator: "\n")
+        let spoken = spoken(in: clip)
         guard !spoken.isEmpty else {
             status = "The transcript has no lines for this clip."
             return
@@ -255,6 +256,52 @@ final class AppModel {
             status = "Title and description written."
         } catch {
             status = error.localizedDescription
+        }
+    }
+
+    private func spoken(in clip: Clip) -> String {
+        cues.filter { $0.end > clip.start && $0.start < clip.end }
+            .map(\.text).joined(separator: "\n")
+    }
+
+    /// Draws a thumbnail for the selected clip from the frame on screen, or
+    /// from the middle of the clip when the player is outside it.
+    func makeThumbnail() async {
+        guard let videoURL, let clip = selectedClip else { return }
+        player.pause()
+        let time = currentTime > clip.start && currentTime < clip.end ? currentTime : (clip.start + clip.end) / 2
+        busy = true
+        thumbnailInProgress = (clip.id, .now)
+        defer {
+            busy = false
+            thumbnailInProgress = nil
+        }
+        status = "Asking Codex for a thumbnail. This can take a few minutes."
+        do {
+            let frame = try await Thumbnail.frame(of: videoURL, at: time)
+            let picture = try await ClipPicker.thumbnail(title: clip.title, clipText: spoken(in: clip), frame: frame)
+            guard let i = clips.firstIndex(where: { $0.id == clip.id }) else { return }
+            clips[i].thumbnail = try Thumbnail.store(Thumbnail.finish(picture))
+            // Sample-data runs know nothing of the real clips' pictures.
+            if remembers { Thumbnail.prune(keeping: Set(clips.compactMap(\.thumbnail))) }
+            status = "Thumbnail ready."
+        } catch {
+            status = "Thumbnail failed: \(error.localizedDescription)"
+        }
+    }
+
+    func downloadThumbnail() {
+        guard let videoURL, let clip = selectedClip, let name = clip.thumbnail else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.jpeg]
+        let number = (clips.firstIndex(of: clip) ?? 0) + 1
+        panel.nameFieldStringValue = "\(videoURL.deletingPathExtension().lastPathComponent)-short-\(number)-thumbnail.jpg"
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        do {
+            try Data(contentsOf: Thumbnail.url(name)).write(to: destination, options: .atomic)
+            status = "Saved \(destination.lastPathComponent)."
+        } catch {
+            status = "Saving failed: \(error.localizedDescription)"
         }
     }
 

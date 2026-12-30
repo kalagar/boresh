@@ -53,6 +53,28 @@ final class BoreshTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(Clip.self, from: Data(json.utf8)).postDescription)
     }
 
+    func testThumbnailIsCroppedToShortSize() throws {
+        let square = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 500, height: 500))
+        let png = try XCTUnwrap(CIContext().pngRepresentation(
+            of: square, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB()))
+        let finished = try XCTUnwrap(CIImage(data: Thumbnail.finish(png)))
+        XCTAssertEqual(finished.extent.size, VerticalExport.size)
+        XCTAssertThrowsError(try Thumbnail.finish(Data("not a picture".utf8)))
+    }
+
+    /// Set BORESH_LIVE_CODEX=1 to call the real codex CLI (uses your quota).
+    func testThumbnailWithRealCodex() async throws {
+        guard ProcessInfo.processInfo.environment["BORESH_LIVE_CODEX"] == "1" else {
+            throw XCTSkip("BORESH_LIVE_CODEX is not set")
+        }
+        let plain = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720))
+        let frame = try XCTUnwrap(CIContext().jpegRepresentation(
+            of: plain, colorSpace: CGColorSpaceCreateDeviceRGB()))
+        let picture = try await ClipPicker.thumbnail(
+            title: "Test your backups", clipText: "A backup you never restored is only a hope.", frame: frame)
+        XCTAssertNoThrow(try Thumbnail.finish(picture))
+    }
+
     func testZoomScaleGoesFromFitToCover() {
         let wide: CGFloat = 16.0 / 9
         XCTAssertEqual(VerticalExport.zoomScale(0, videoAspect: wide), 1)

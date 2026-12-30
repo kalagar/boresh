@@ -8,6 +8,8 @@ struct Clip: Identifiable, Equatable, Codable {
     var reason: String
     /// Text to post with the short. Optional, so work saved without it still loads.
     var postDescription: String?
+    /// File name of the generated picture in `Thumbnail.folder`.
+    var thumbnail: String?
     /// 0 shows the whole frame; 1 zooms until it covers the 9:16 canvas.
     var zoom = 0.0
     /// Which part a zoomed frame shows: -1 its left edge, 0 centre, 1 its right edge.
@@ -60,32 +62,59 @@ enum ClipPicker {
                                  from: await ask("post-prompt", schema: "post-schema", about: clipText))
     }
 
+    /// A thumbnail picture for one clip, drawn by Codex from a frame of it.
+    static func thumbnail(title: String, clipText: String, frame: Data) async throws -> Data {
+        try await inTemporaryFolder { dir in
+            try frame.write(to: dir.appending(path: "frame.jpg"))
+            // Writable only so Codex can put the picture in this folder.
+            // -i takes several values, so another option has to follow it.
+            try await run(#"-i frame.jpg -s workspace-write -o answer.txt"#, in: dir,
+                          input: prompt("thumbnail-prompt") + "TITLE: \(title)\n\nSUBTITLES:\n\(clipText)")
+            guard let picture = try? Data(contentsOf: dir.appending(path: "thumbnail.png")) else {
+                let answer = (try? String(contentsOf: dir.appending(path: "answer.txt"), encoding: .utf8)) ?? ""
+                throw BoreshError("Codex made no thumbnail. \(answer.suffix(300))")
+            }
+            return picture
+        }
+    }
+
     /// Sends a prompt and subtitles to the local `codex` CLI and returns its JSON.
     private static func ask(_ name: String, schema schemaName: String, about text: String) async throws -> Data {
-        guard let prompt = Bundle.main.url(forResource: name, withExtension: "md"),
-              let schema = Bundle.main.url(forResource: schemaName, withExtension: "json")
+        guard let schema = Bundle.main.url(forResource: schemaName, withExtension: "json")
         else { throw BoreshError("The prompt files are missing from the app.") }
+        return try await inTemporaryFolder { dir in
+            try FileManager.default.copyItem(at: schema, to: dir.appending(path: "schema.json"))
+            try await run("-s read-only --output-schema schema.json -o answer.json", in: dir,
+                          input: prompt(name) + text)
+            return try Data(contentsOf: dir.appending(path: "answer.json"))
+        }
+    }
 
+    private static func prompt(_ name: String) throws -> String {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "md")
+        else { throw BoreshError("The prompt files are missing from the app.") }
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private static func inTemporaryFolder<T>(_ work: (URL) async throws -> T) async throws -> T {
         let dir = FileManager.default.temporaryDirectory
             .appending(path: "boresh-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
+        return try await work(dir)
+    }
 
+    /// Runs `codex exec` in `dir`. `options` is fixed text from this file, never user data.
+    private static func run(_ options: String, in dir: URL, input text: String) async throws {
         let input = dir.appending(path: "input.txt")
-        let output = dir.appending(path: "answer.json")
         let log = dir.appending(path: "codex.log")
-        try (String(contentsOf: prompt, encoding: .utf8) + text)
-            .write(to: input, atomically: true, encoding: .utf8)
+        try text.write(to: input, atomically: true, encoding: .utf8)
         _ = FileManager.default.createFile(atPath: log.path, contents: nil)
 
         let process = Process()
         // A login shell, because apps opened from Finder do not inherit your PATH.
         process.executableURL = URL(filePath: "/bin/zsh")
-        process.arguments = [
-            "-lc",
-            #"exec codex exec --skip-git-repo-check --ephemeral -s read-only --output-schema "$1" -o "$2" -"#,
-            "zsh", schema.path, output.path,
-        ]
+        process.arguments = ["-lc", "exec codex exec --skip-git-repo-check --ephemeral \(options) -"]
         process.currentDirectoryURL = dir
         // Files instead of pipes, so a long log cannot fill a buffer and stall.
         process.standardInput = try FileHandle(forReadingFrom: input)
@@ -100,10 +129,9 @@ enum ClipPicker {
                 continuation.resume(throwing: error)
             }
         }
-        guard status == 0, let data = try? Data(contentsOf: output) else {
+        guard status == 0 else {
             let tail = (try? String(contentsOf: log, encoding: .utf8))?.suffix(600) ?? ""
             throw BoreshError("codex failed (exit \(status)).\n\(tail)")
         }
-        return data
     }
 }

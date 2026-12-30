@@ -264,8 +264,16 @@ struct ContentView: View {
             .box(Theme.container, border: Theme.outlineVariant.opacity(0.4), radius: 8)
             .disabled(model.videoURL == nil)
             if let clip = model.selectedClip {
-                PostTextView(clip: clip, busy: model.busy) { Task { await model.writePostText() } }
-                    .id(clip.id)  // a new clip starts scrolled to the top
+                HStack(alignment: .top, spacing: 12) {
+                    PostTextView(clip: clip, busy: model.busy) { Task { await model.writePostText() } }
+                    ThumbnailView(file: clip.thumbnail.map(Thumbnail.url), busy: model.busy,
+                                  started: model.thumbnailInProgress.flatMap { $0.clip == clip.id ? $0.started : nil },
+                                  generate: { Task { await model.makeThumbnail() } },
+                                  download: model.downloadThumbnail)
+                }
+                // Both cards take the height of the taller one, no more.
+                .fixedSize(horizontal: false, vertical: true)
+                .id(clip.id)  // a new clip starts scrolled to the top
             }
         }
         .padding(16)

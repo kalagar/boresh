@@ -13,6 +13,7 @@ well with Persian and other right-to-left speech.
 - Picks up to five clips with your local [`codex`](https://github.com/openai/codex)
   CLI and ranks them in the order to post.
 - Suggests a title and description for each clip with `codex`, ready to copy.
+- Draws a thumbnail for a clip with `codex` when you ask, ready to download.
 - Previews each clip and exports it as a 1080×1920 MP4.
 - Zooms from the whole frame to a full 9:16 crop, moves left or right, or
   follows your face.
@@ -68,8 +69,9 @@ A line lasts until the next one starts. SRT and VTT files are not supported yet.
 
 ## Privacy
 
-Video stays on your Mac. **Find Clips** sends the transcript text to OpenAI
-through `codex`, and uses your Codex quota.
+The video file stays on your Mac. **Find Clips** sends the transcript text to
+OpenAI through `codex`. Generating a thumbnail also sends one frame of the clip
+and the words spoken in it. Both use your Codex quota.
 
 ## Development
 

@@ -27,6 +27,7 @@ struct PostTextView: View {
                 .disabled(busy)
         }
         .padding(16)
+        .frame(maxHeight: .infinity, alignment: .top)
         .box(Theme.container, border: Theme.outlineVariant.opacity(0.4), radius: 8)
     }
 
