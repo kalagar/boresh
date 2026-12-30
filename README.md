@@ -93,7 +93,8 @@ Boresh cannot find it, it asks where it is.
 To have every thumbnail show you and follow your brand, put these in
 `~/Library/Application Support/Boresh/brand/`:
 
-- `portrait.png`, a photo of you;
+- `portrait.png`, a photo of you from the chest up. Boresh cuts you out and pastes
+  you across the bottom, so your face is never redrawn; Codex draws the rest;
 - one or more `.md` brand guides.
 
 Links to files kept elsewhere work too. Without the folder, thumbnails are drawn

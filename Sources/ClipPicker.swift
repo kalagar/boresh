@@ -80,7 +80,8 @@ enum ClipPicker {
                 let answer = (try? String(contentsOf: dir.appending(path: "answer.txt"), encoding: .utf8)) ?? ""
                 throw BoreshError("Codex made no thumbnail. \(answer.suffix(300))")
             }
-            return picture
+            guard !brand.isEmpty else { return picture }
+            return try Thumbnail.addPortrait(Data(contentsOf: dir.appending(path: "portrait.png")), to: picture)
         }
     }
 

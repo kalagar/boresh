@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreImage
+import Vision
 
 /// The thumbnail pictures: the frame Codex starts from and the file kept for a clip.
 enum Thumbnail {
@@ -40,6 +41,39 @@ enum Thumbnail {
     /// Codex's picture cropped about its centre to exactly 1080x1920, as JPEG.
     /// JPEG keeps it under YouTube's 2 MB thumbnail limit.
     static func finish(_ data: Data) throws -> Data {
+        try jpeg(cover(data))
+    }
+
+    /// Puts the person in `portrait` over Codex's picture, across the full width at
+    /// the bottom. Their pixels are only cut out and scaled, never redrawn, so
+    /// the face stays exactly as photographed.
+    static func addPortrait(_ portrait: Data, to picture: Data) throws -> Data {
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        let handler = VNImageRequestHandler(data: portrait)
+        try handler.perform([request])
+        guard let found = request.results?.first else {
+            throw BoreshError("No person was found in portrait.png.")
+        }
+        let photo = CIImage(data: portrait, options: [.applyOrientationProperty: true])
+        let mask = CIImage(cvPixelBuffer: try found.generateScaledMaskForImage(
+            forInstances: found.allInstances, from: handler))
+        guard let photo else { throw BoreshError("portrait.png could not be read.") }
+        // Pull the edge in, so none of the photo's backdrop shows as a halo.
+        let trimmed = mask.clampedToExtent()
+            .applyingFilter("CIMorphologyMinimum", parameters: [kCIInputRadiusKey: 3])
+            .applyingGaussianBlur(sigma: 1)
+            .cropped(to: mask.extent)
+        let cutout = photo.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: trimmed])
+            .cropped(to: photo.extent)
+        let scale = VerticalExport.size.width / cutout.extent.width
+        let person = cutout.transformed(by: .init(scaleX: scale, y: scale))
+        let background = try cover(picture)
+        return try jpeg(person.composited(over: background).cropped(to: background.extent))
+    }
+
+    /// The picture scaled and cropped about its centre to 1080x1920, at the origin.
+    private static func cover(_ data: Data) throws -> CIImage {
         guard let image = CIImage(data: data), !image.extent.isEmpty else {
             throw BoreshError("Codex did not return a picture.")
         }
@@ -48,7 +82,7 @@ enum Thumbnail {
         let scaled = image.transformed(by: .init(scaleX: scale, y: scale))
         let crop = CGRect(x: scaled.extent.midX - size.width / 2, y: scaled.extent.midY - size.height / 2,
                           width: size.width, height: size.height)
-        return try jpeg(scaled.cropped(to: crop))
+        return scaled.cropped(to: crop).transformed(by: .init(translationX: -crop.minX, y: -crop.minY))
     }
 
     /// Stores a new thumbnail and returns its file name.
