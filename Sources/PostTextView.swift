@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// The suggested title and description of a clip, each ready to copy.
@@ -6,8 +5,6 @@ struct PostTextView: View {
     let clip: Clip
     let busy: Bool
     let generate: () -> Void
-    /// The text last copied, to confirm it on its button.
-    @State private var copied: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -37,16 +34,10 @@ struct PostTextView: View {
         HStack {
             Text(label).foregroundStyle(Theme.textSecondary)
             Spacer()
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-                copied = text
-            } label: {
-                Label(copied == text ? "Copied" : "Copy",
-                      systemImage: copied == text ? "checkmark" : "doc.on.doc")
-            }
-            .foregroundStyle(Theme.accentLight)
-            .accessibilityLabel("Copy \(label.lowercased())")
+            CopyButton(text: text)
+                // A different clip starts with a fresh button.
+                .id(text)
+                .accessibilityLabel("Copy \(label.lowercased())")
         }
         .font(.system(size: 11, weight: .medium))
     }

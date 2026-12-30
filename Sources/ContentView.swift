@@ -325,6 +325,9 @@ struct ContentView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.outlineVariant.opacity(0.5)))
+                // Clipping hides the enlarged video but leaves it catching the
+                // pointer over the neighbouring column.
+                .allowsHitTesting(false)
             }
             .aspectRatio(9 / 16, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
