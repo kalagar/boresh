@@ -16,6 +16,7 @@ milestones are in `README.md`; planning documents go in `_bmad-output/`.
 
 - Agents write the feature code; the owner reviews and tries the result.
 - Do not add third-party dependencies without approval; use Apple frameworks.
+  Approved: the `yt-dlp` command-line tool (Homebrew), for YouTube links.
 - Never commit videos or real subtitle files.
 - Keep App Sandbox off: the app has to launch the `codex` CLI.
 

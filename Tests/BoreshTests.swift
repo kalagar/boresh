@@ -107,6 +107,17 @@ final class BoreshTests: XCTestCase {
     }
 
     @MainActor
+    func testDraggedCaptionMovesAndStaysInTheFrame() throws {
+        func area(_ offset: CGSize) throws -> CGRect {
+            try XCTUnwrap(Captions.image("Hello", style: .box, family: Captions.defaultFamily, offset: offset)).extent
+        }
+        let usual = try area(.zero)
+        XCTAssertEqual(try area(CGSize(width: 100, height: 500)), usual.offsetBy(dx: 100, dy: 500))
+        XCTAssertEqual(try area(CGSize(width: 0, height: 5000)).maxY, VerticalExport.size.height)
+        XCTAssertEqual(try area(CGSize(width: 0, height: -5000)).minY, 0)
+    }
+
+    @MainActor
     func testEveryStyleDrawsACaption() {
         for style in CaptionStyle.allCases where style != .off {
             for text in ["هوش مصنوعی جای برنامه‌نویس رو می‌گیره؟", "Hello", "!!!"] {
@@ -191,6 +202,97 @@ final class BoreshTests: XCTestCase {
         // A zoomed copy, left beside the other for looking at.
         let filled = output.deletingLastPathComponent().appending(path: "short-fill.mp4")
         try await VerticalExport.export(source: URL(filePath: path), start: 1, end: 4, zoom: 1, pan: -1, to: filled)
+    }
+
+    func testOnlyYouTubeLinksAreAccepted() {
+        for good in ["https://www.youtube.com/watch?v=abc", " youtu.be/abc ", "https://m.youtube.com/shorts/abc"] {
+            XCTAssertNotNil(YouTube.link(good), good)
+        }
+        for bad in ["", "abc", "https://youtube.com", "https://example.com/watch?v=abc",
+                    "https://notyoutube.com/abc", "file:///etc/passwd", "--exec=ls"] {
+            XCTAssertNil(YouTube.link(bad), bad)
+        }
+    }
+
+    func testCaptionTrackStaysInTheSpokenLanguage() throws {
+        func pick(_ language: String?, manual: [String], auto: [String]) throws -> String? {
+            func tracks(_ keys: [String]) -> [String: [String]] {
+                Dictionary(uniqueKeysWithValues: keys.map { ($0, []) })
+            }
+            var json: [String: Any] = ["id": "i", "title": "t", "subtitles": tracks(manual),
+                                       "automatic_captions": tracks(auto)]
+            json["language"] = language
+            let info = try JSONDecoder().decode(YouTube.Info.self,
+                                                from: JSONSerialization.data(withJSONObject: json))
+            return YouTube.captionTrack(info).map { "\($0.language) \($0.automatic)" }
+        }
+        XCTAssertEqual(try pick("fa", manual: ["en", "fa-IR"], auto: ["fa-orig"]), "fa-IR false")
+        XCTAssertEqual(try pick("fa", manual: ["en"], auto: ["en", "fa", "fa-orig"]), "fa-orig true")
+        XCTAssertEqual(try pick(nil, manual: ["de", "en"], auto: ["de", "en-orig"]), "en false")
+        XCTAssertEqual(try pick(nil, manual: ["fa", "live_chat"], auto: []), "fa false")
+        XCTAssertEqual(try pick(nil, manual: ["de", "en"], auto: []), "en false")
+        XCTAssertEqual(try pick("en", manual: [], auto: ["en", "fr"]), "en true")
+        XCTAssertNil(try pick("fa", manual: ["en"], auto: []))
+    }
+
+    func testTranscriptFromYouTubeCaptions() throws {
+        let json = #"""
+        {"events":[{"tStartMs":0,"dDurationMs":9000,"id":1},
+         {"tStartMs":1200,"segs":[{"utf8":"سلام"},{"utf8":" دوستان"}]},
+         {"tStartMs":1900,"segs":[{"utf8":"same\nsecond"}]},
+         {"tStartMs":2000,"aAppend":1,"segs":[{"utf8":"\n"}]},
+         {"tStartMs":3723000,"segs":[{"utf8":"late"}]}]}
+        """#
+        let text = try YouTube.transcript(json3: Data(json.utf8))
+        XCTAssertEqual(text, "00:01 سلام دوستان same second\n1:02:03 late")
+        XCTAssertEqual(Transcript.parse(text, duration: 4000).map(\.start), [1, 3723])
+    }
+
+    func testDownloadedFileNames() {
+        XCTAssertEqual(YouTube.fileName(title: "a/b: c", id: "x1"), "a b  c [x1]")
+        XCTAssertEqual(YouTube.fileName(title: "..", id: "x1"), "x1")
+        XCTAssertLessThan(YouTube.fileName(title: String(repeating: "س", count: 300), id: "x1").utf8.count, 200)
+    }
+
+    /// Set BORESH_LIVE_YOUTUBE to a video link to download it (uses the network).
+    func testDownloadsFromYouTube() async throws {
+        guard let link = ProcessInfo.processInfo.environment["BORESH_LIVE_YOUTUBE"] else {
+            throw XCTSkip("BORESH_LIVE_YOUTUBE is not set")
+        }
+        let url = try XCTUnwrap(YouTube.link(link))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "boresh-live-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let steps = OSAllocatedUnfairLock(initialState: [String]())
+        let result = try await YouTube.download(url, to: folder) { step, _ in
+            steps.withLock { $0.append(step) }
+        }
+        print("steps", Set(steps.withLock { $0 }), result.video.lastPathComponent, result.captionError ?? "")
+        let asset = AVURLAsset(url: result.video)
+        let video = try await asset.loadTracks(withMediaType: .video)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual([video.count, audio.count], [1, 1])
+        let duration = try await asset.load(.duration).seconds
+        let text = try String(contentsOf: XCTUnwrap(result.transcript), encoding: .utf8)
+        print("duration", duration, "transcript", text.prefix(200))
+        XCTAssertFalse(Transcript.parse(text, duration: duration).isEmpty)
+        // "Me at the zoo" is 19 seconds; a doubled length would show here.
+        if url.absoluteString.contains("jNQXAC9IVRw") { XCTAssertEqual(duration, 19, accuracy: 1) }
+        // The downloaded file has to survive the app's own export.
+        try await VerticalExport.export(source: result.video, start: 1, end: 4,
+                                        to: folder.appending(path: "short.mp4"))
+
+        // Cancelling stops the tool and leaves no half-written video.
+        let other = folder.appending(path: "cancelled")
+        let task = Task { try await YouTube.download(url, to: other) { _, _ in } }
+        try await Task.sleep(for: .seconds(1))
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("the download was not cancelled")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: other.path), [])
     }
 
     /// Set BORESH_LIVE_CODEX=1 to call the real codex CLI (uses your quota).

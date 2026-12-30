@@ -30,3 +30,5 @@ echo "Installed $app"
 # The app looks for codex in a login shell, so look the same way.
 /bin/zsh -lc 'command -v codex' >/dev/null 2>&1 ||
     echo "warning: the codex CLI was not found. Install it and sign in before using Find Clips."
+/bin/zsh -lc 'command -v yt-dlp' >/dev/null 2>&1 ||
+    echo "warning: yt-dlp was not found, so YouTube links will not work: brew install yt-dlp"

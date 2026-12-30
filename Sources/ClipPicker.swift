@@ -16,6 +16,9 @@ struct Clip: Identifiable, Equatable, Codable {
     var pan = 0.0
     /// When set, the frame follows the face and `pan` is ignored.
     var face: FaceTrack?
+    /// Caption lines dragged from their usual place, keyed by the line's start time.
+    /// In frame pixels, y upwards. Optional, so work saved without it still loads.
+    var captionOffsets: [Double: CGSize]?
 }
 
 struct BoreshError: LocalizedError {

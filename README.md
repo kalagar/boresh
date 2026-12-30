@@ -10,6 +10,7 @@ well with Persian and other right-to-left speech.
 
 ## What it does
 
+- Downloads a video and its captions from a YouTube link.
 - Picks up to five clips with your local [`codex`](https://github.com/openai/codex)
   CLI and ranks them in the order to post.
 - Suggests a title and description for each clip with `codex`, ready to copy.
@@ -17,7 +18,7 @@ well with Persian and other right-to-left speech.
 - Previews each clip and exports it as a 1080×1920 MP4.
 - Zooms from the whole frame to a full 9:16 crop, moves left or right, or
   follows your face.
-- Burns in captions in one of twelve styles.
+- Burns in captions in one of twelve styles; drag a line in the preview to move just that one.
 - Shows export progress, then plays the file or reveals it in Finder.
 
 | Start | Export |
@@ -33,6 +34,8 @@ The screenshots use sample data.
 - macOS 15 or later, and Xcode with Swift 6
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
 - The `codex` CLI, installed and signed in
+- For YouTube links only, [yt-dlp](https://github.com/yt-dlp/yt-dlp):
+  `brew install yt-dlp`
 
 ## Install
 
@@ -56,6 +59,16 @@ git pull && ./install.sh
 
 The app does not check for updates itself.
 
+## YouTube links
+
+Paste a link and press **Download**. The video (H.264, up to 1080p) and its
+transcript are saved in `Movies/Boresh`. Captions come in the video's own
+language, preferring ones the creator uploaded over automatic ones. If there are
+none, choose a transcript file yourself.
+
+YouTube changes often: if downloads start failing, run `brew upgrade yt-dlp`.
+YouTube's terms restrict downloading, so use it for videos you have the right to.
+
 ## Transcript format
 
 A text file with the start time and the words on the same line:
@@ -69,7 +82,7 @@ A line lasts until the next one starts. SRT and VTT files are not supported yet.
 
 ## Privacy
 
-The video file stays on your Mac. **Find Clips** sends the transcript text to
+The video file stays on your Mac; a YouTube link is downloaded straight to it. **Find Clips** sends the transcript text to
 OpenAI through `codex`. Generating a thumbnail also sends one frame of the clip
 and the words spoken in it. Both use your Codex quota.
 
@@ -80,7 +93,7 @@ xcodegen -q && xcodebuild -project Boresh.xcodeproj -scheme Boresh -derivedDataP
 ```
 
 Swift 6, SwiftUI, AVFoundation, Core Image, Core Text and Vision, with no
-third-party dependencies. AVFoundation does not read MKV or WebM. See
+third-party libraries; YouTube downloads call the `yt-dlp` tool. AVFoundation does not read MKV or WebM. See
 [AGENTS.md](AGENTS.md) for the project rules.
 
 ## License

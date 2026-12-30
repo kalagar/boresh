@@ -6,6 +6,7 @@ struct ContentView: View {
     @AppStorage("rightWidth") private var rightWidth = 310.0
     @State private var windowWidth = 1280.0
     @State private var widthAtDragStart: Double?
+    @State private var captionAtDragStart: (line: Double, offset: CGSize)?
     @State private var frameBeforeFill: NSRect?
     @State private var startingOver = false
     @State private var splash = true
@@ -313,7 +314,9 @@ struct ContentView: View {
     // MARK: Short preview
 
     private var shortPreview: some View {
-        VStack(spacing: 10) {
+        // Drawn once per update; the picture and its drag area both use it.
+        let caption = model.currentCaption
+        return VStack(spacing: 10) {
             GeometryReader { geo in
                 ZStack {
                     Theme.surfaceLowest
@@ -326,8 +329,8 @@ struct ContentView: View {
                             .offset(x: VerticalExport.panOffset(model.shownPan, zoom: model.zoom,
                                                                 videoAspect: model.videoAspect, canvas: geo.size))
                     }
-                    if let caption = model.currentCaption {
-                        Image(decorative: caption, scale: 1).resizable()
+                    if let caption {
+                        Image(decorative: caption.picture, scale: 1).resizable()
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -336,6 +339,10 @@ struct ContentView: View {
                 // Clipping hides the enlarged video but leaves it catching the
                 // pointer over the neighbouring column.
                 .allowsHitTesting(false)
+                .overlay(alignment: .topLeading) {
+                    if let caption { captionHandle(caption.area, line: caption.line, offset: caption.offset,
+                                      scale: geo.size.width / VerticalExport.size.width) }
+                }
             }
             .aspectRatio(9 / 16, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -384,6 +391,37 @@ struct ContentView: View {
             .disabled(model.selectedClip == nil || model.busy)
         }
         .padding(16)
+    }
+
+    /// An invisible area over the caption that drags this one line. Double-click puts it back.
+    private func captionHandle(_ area: CGRect, line: Double, offset: CGSize, scale: CGFloat) -> some View {
+        let size = VerticalExport.size
+        let shown = area.intersection(CGRect(origin: .zero, size: size))
+        return Color.clear
+            .frame(width: shown.width * scale, height: shown.height * scale)
+            .contentShape(Rectangle())
+            .pointerStyle(captionAtDragStart == nil ? .grabIdle : .grabActive)
+            .help("Drag to move this caption. Double-click to put it back.")
+            .onTapGesture(count: 2) { model.moveCaption(line, to: nil) }
+            // Global: the area moves with the caption while it is dragged.
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    // From where it is drawn, which the frame's edges may have limited.
+                    // Paused, so the line being dragged stays on screen.
+                    if captionAtDragStart == nil { model.player.pause() }
+                    let drag = captionAtDragStart
+                        ?? (line, CGSize(width: offset.width, height: area.minY - Captions.bottomMargin))
+                    captionAtDragStart = drag
+                    let start = drag.offset
+                    let x = min(max(start.width + value.translation.width / scale, -size.width / 4), size.width / 4)
+                    let y = min(max(start.height - value.translation.height / scale, -Captions.bottomMargin),
+                                size.height - area.height - Captions.bottomMargin)
+                    // Sticks to the middle when close to it.
+                    model.moveCaption(drag.line, to: CGSize(width: abs(x) < 30 ? 0 : x, height: y))
+                }
+                .onEnded { _ in captionAtDragStart = nil })
+            .offset(x: shown.minX * scale, y: (size.height - shown.maxY) * scale)
+            .disabled(model.busy)
     }
 
     /// A menu as wide as its panel, showing the current choice.

@@ -47,14 +47,14 @@ enum Captions {
 
     /// The cues heard between `start` and `end`, drawn in the chosen style.
     static func make(_ cues: [Cue], from start: Double, to end: Double,
-                     style: CaptionStyle, family: String) -> [Caption] {
+                     style: CaptionStyle, family: String, offsets: [Double: CGSize] = [:]) -> [Caption] {
         guard style != .off else { return [] }
         return cues.compactMap { cue in
             // A long silence should not leave the last line on screen.
             let cueEnd = min(cue.end, cue.start + 7)
             // "-->" marks an SRT timing line, which is not speech.
             guard cueEnd > start, cue.start < end, !cue.text.hasPrefix("-->"),
-                  let image = image(cue.text, style: style, family: family) else { return nil }
+                  let image = image(cue.text, style: style, family: family, offset: offsets[cue.start] ?? .zero) else { return nil }
             return Caption(start: cue.start, end: cueEnd, image: image)
         }
     }
@@ -95,7 +95,8 @@ enum Captions {
     /// and buttons that Shorts and Reels draw over the lowest part.
     static let bottomMargin: CGFloat = 340
 
-    static func image(_ text: String, style: CaptionStyle, family: String) -> CIImage? {
+    /// `offset` moves the caption from its usual place, in frame pixels, y upwards.
+    static func image(_ text: String, style: CaptionStyle, family: String, offset: CGSize = .zero) -> CIImage? {
         let width: CGFloat = 940, padding: CGFloat = 40
         let persian = text.isRightToLeft
         let paragraph = NSMutableParagraphStyle()
@@ -341,8 +342,10 @@ enum Captions {
         }
 
         guard let cgImage = context.makeImage() else { return nil }
+        // A tall line must not leave the frame where a short one was dragged.
+        let y = min(max(bottomMargin + offset.height, 0), VerticalExport.size.height - canvas.height)
         return CIImage(cgImage: cgImage).transformed(by: .init(
-            translationX: (VerticalExport.size.width - canvas.width) / 2, y: bottomMargin))
+            translationX: (VerticalExport.size.width - canvas.width) / 2 + offset.width, y: y))
     }
 }
 

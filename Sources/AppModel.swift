@@ -15,6 +15,19 @@ final class AppModel {
     var busy = false
     /// The clip whose thumbnail Codex is drawing, and since when.
     var thumbnailInProgress: (clip: Clip.ID, started: Date)?
+    var youtubeLink = ""
+    var download = Download.idle
+    private var downloadTask: Task<Void, Never>?
+
+    /// Where a YouTube link stands, as the start screen shows it.
+    enum Download: Equatable {
+        case idle
+        case running(String, Double?)
+        case noCaptions
+        case failed(String)
+
+        var running: Bool { if case .running = self { true } else { false } }
+    }
     /// 0...1 while a short is being written, nil otherwise.
     var exportProgress: Double?
     var exportStarted = Date.now
@@ -52,16 +65,33 @@ final class AppModel {
         }
     }
 
-    /// The caption showing at the current time, for the preview.
-    var currentCaption: CGImage? {
+    /// The transcript line the preview shows at the current time.
+    private var currentCue: Cue? {
         guard captionStyle != .off, selectedClip != nil,
               let cue = cues.last(where: { $0.start <= currentTime + 0.05 }),
-              currentTime < min(cue.end, cue.start + 7), !cue.text.hasPrefix("-->"),
-              let image = Captions.image(cue.text, style: captionStyle, family: captionFamily)
+              currentTime < min(cue.end, cue.start + 7), !cue.text.hasPrefix("-->")
+        else { return nil }
+        return cue
+    }
+
+    /// Moves one caption line of the selected clip; nil puts it back.
+    func moveCaption(_ line: Double, to offset: CGSize?) {
+        guard let i = clips.firstIndex(where: { $0.id == selection }) else { return }
+        clips[i].captionOffsets = (clips[i].captionOffsets ?? [:]).merging([line: offset ?? .zero]) { $1 }
+        if offset == nil { clips[i].captionOffsets?[line] = nil }
+    }
+
+    /// The current caption as a whole frame for the preview, the part of the frame
+    /// it takes, and which line it is and how far that line was moved.
+    var currentCaption: (picture: CGImage, area: CGRect, line: Double, offset: CGSize)? {
+        guard let cue = currentCue else { return nil }
+        let offset = selectedClip?.captionOffsets?[cue.start] ?? .zero
+        guard let image = Captions.image(cue.text, style: captionStyle, family: captionFamily, offset: offset)
         else { return nil }
         let frame = CGRect(origin: .zero, size: VerticalExport.size)
-        return CIContext.captions.createCGImage(image.composited(over: CIImage(color: .clear).cropped(to: frame)),
-                                                from: frame)
+        guard let picture = CIContext.captions.createCGImage(
+            image.composited(over: CIImage(color: .clear).cropped(to: frame)), from: frame) else { return nil }
+        return (picture, image.extent, cue.start, offset)
     }
 
     /// The pan in use at this moment: the face's when following, else the slider's.
@@ -183,6 +213,53 @@ final class AppModel {
         load(video: url)
     }
 
+    func startDownload() {
+        guard !busy else { return }
+        guard let url = YouTube.link(youtubeLink) else {
+            download = .failed("That is not a YouTube video link.")
+            return
+        }
+        busy = true
+        status = ""
+        download = .running("Reading the link…", nil)
+        downloadTask = Task {
+            await fetch(url)
+            busy = false
+        }
+    }
+
+    func cancelDownload() {
+        downloadTask?.cancel()
+    }
+
+    private func fetch(_ url: URL) async {
+        let folder = URL.moviesDirectory.appending(path: "Boresh")
+        do {
+            let result = try await YouTube.download(url, to: folder) { [weak self] step, fraction in
+                Task { @MainActor in
+                    // A late report must not bring the progress bar back.
+                    if self?.download.running == true { self?.download = .running(step, fraction) }
+                }
+            }
+            load(video: result.video)
+            // Never leave the transcript of an earlier video beside this one.
+            transcriptURL = result.transcript
+            if let error = result.captionError {
+                download = .failed("The video downloaded, but its captions did not.")
+                status = error
+            } else {
+                download = result.transcript == nil ? .noCaptions : .idle
+            }
+        } catch is CancellationError {
+            download = .idle
+        } catch {
+            let message = error.localizedDescription
+            download = .failed(message.hasPrefix("yt-dlp is not installed") ? message
+                               : "Could not download this link.")
+            status = message
+        }
+    }
+
     private func load(video url: URL) {
         videoURL = url
         clips = []
@@ -209,6 +286,7 @@ final class AppModel {
     }
 
     private func load(transcript url: URL) {
+        if download == .noCaptions { download = .idle }
         transcriptURL = url
         clips = []
         selection = nil
@@ -350,7 +428,8 @@ final class AppModel {
         status = "Exporting."
         do {
             let captions = Captions.make(cues, from: clip.start, to: clip.end,
-                                         style: captionStyle, family: captionFamily)
+                                         style: captionStyle, family: captionFamily,
+                                         offsets: clip.captionOffsets ?? [:])
             try await VerticalExport.export(source: videoURL, start: clip.start, end: clip.end,
                                             zoom: clip.zoom, pan: clip.pan,
                                             captions: captions, face: clip.face, to: destination) { [weak self] done in

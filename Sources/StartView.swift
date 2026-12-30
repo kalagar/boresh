@@ -16,6 +16,12 @@ struct StartView: View {
                 .frame(height: 72)
                 .accessibilityLabel("Boresh")
             VStack(spacing: 16) {
+                linkField
+                HStack(spacing: 12) {
+                    Rectangle().fill(Theme.outlineVariant).frame(height: 1)
+                    Text("or").font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                    Rectangle().fill(Theme.outlineVariant).frame(height: 1)
+                }
                 fileRow("Video", icon: "film", url: model.videoURL,
                         detail: model.duration > 0 ? Duration.seconds(model.duration)
                             .formatted(.time(pattern: .minuteSecond)) : nil) { model.chooseVideo() }
@@ -30,10 +36,10 @@ struct StartView: View {
             }
             .padding(24)
             .box(Theme.container, border: Theme.outlineVariant, radius: 12)
-            .dropDestination(for: URL.self) { urls, _ in model.drop(urls) }
-            .disabled(model.busy)
+            .dropDestination(for: URL.self) { urls, _ in !model.busy && model.drop(urls) }
             HStack(spacing: 8) {
-                if model.busy { ProgressView().controlSize(.small) }
+                // A download shows its own progress under the link.
+                if model.busy && !model.download.running { ProgressView().controlSize(.small) }
                 Text(model.status)
                     .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
@@ -51,6 +57,66 @@ struct StartView: View {
         .frame(width: 440)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.surface)
+    }
+
+    private var linkField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("YouTube link")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+            HStack(spacing: 12) {
+                Image(systemName: "link").foregroundStyle(Theme.textSecondary)
+                TextField("YouTube link", text: $model.youtubeLink,
+                          prompt: Text("Paste a YouTube video link").foregroundStyle(Theme.textSecondary))
+                    .labelsHidden()
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.text)
+                    .disabled(model.busy)
+                    .onSubmit { model.startDownload() }
+                if model.download.running {
+                    smallButton("Cancel") { model.cancelDownload() }
+                } else {
+                    smallButton("Download") { model.startDownload() }
+                        .disabled(model.busy || model.youtubeLink.isEmpty)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .box(Theme.containerHigh, border: Theme.outlineVariant, radius: 8)
+            downloadNote
+        }
+    }
+
+    @ViewBuilder private var downloadNote: some View {
+        switch model.download {
+        case .idle:
+            EmptyView()
+        case let .running(step, fraction):
+            if let fraction {
+                ProgressView(value: min(max(fraction, 0), 1)).tint(Theme.accent)
+                note("\(step) \(fraction.formatted(.percent.precision(.fractionLength(0))))")
+            } else {
+                ProgressView().progressViewStyle(.linear).tint(Theme.accent)
+                note(step)
+            }
+        case .noCaptions:
+            note("This video has no captions. Choose a transcript file below.")
+        case let .failed(message):
+            note(message, .red)
+        }
+    }
+
+    private func note(_ text: String, _ colour: Color = Theme.textSecondary) -> some View {
+        Text(text).font(.system(size: 11)).foregroundStyle(colour)
+    }
+
+    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .box(Theme.containerHighest, border: Theme.outlineVariant, radius: 8)
+        }
     }
 
     private func fileRow(_ label: String, icon: String, url: URL?, detail: String?,
@@ -76,12 +142,8 @@ struct StartView: View {
                     }
                 }
                 Spacer()
-                Button(action: choose) {
-                    Text(url == nil ? "Choose" : "Change")
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .box(Theme.containerHighest, border: Theme.outlineVariant, radius: 8)
-                }
+                smallButton(url == nil ? "Choose" : "Change", action: choose)
+                    .disabled(model.busy)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(Theme.containerHigh.opacity(url == nil ? 0.4 : 1), in: RoundedRectangle(cornerRadius: 8))
