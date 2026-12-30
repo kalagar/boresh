@@ -6,3 +6,5 @@ xcuserdata/
 *.mov
 *.srt
 *.vtt
+# Written by xcodegen from project.yml.
+Boresh-Info.plist

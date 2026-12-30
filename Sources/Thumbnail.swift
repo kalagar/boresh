@@ -3,10 +3,8 @@ import CoreImage
 
 /// The thumbnail pictures: the frame Codex starts from and the file kept for a clip.
 enum Thumbnail {
-    /// Where finished thumbnails live, so they are still there after a restart.
-    static let folder = URL.applicationSupportDirectory.appending(path: "Boresh/thumbnails")
-
-    static func url(_ name: String) -> URL { folder.appending(path: name) }
+    /// Where thumbnails lived before each project kept its own.
+    static let oldFolder = URL.applicationSupportDirectory.appending(path: "Boresh/thumbnails")
 
     /// The video's picture at `time`, upright, as JPEG.
     static func frame(of video: URL, at time: Double) async throws -> Data {
@@ -32,19 +30,19 @@ enum Thumbnail {
     }
 
     /// Stores a new thumbnail and returns its file name.
-    static func store(_ data: Data) throws -> String {
+    static func store(_ data: Data, in folder: URL) throws -> String {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // A new name each time, so views notice the picture changed.
         let name = "\(UUID().uuidString).jpg"
-        try data.write(to: url(name), options: .atomic)
+        try data.write(to: folder.appending(path: name), options: .atomic)
         return name
     }
 
-    /// Removes pictures no clip uses any more.
-    static func prune(keeping names: Set<String>) {
+    /// Removes pictures no clip of the project uses any more.
+    static func prune(_ folder: URL, keeping names: Set<String>) {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for file in files where !names.contains(file) {
-            try? FileManager.default.removeItem(at: url(file))
+            try? FileManager.default.removeItem(at: folder.appending(path: file))
         }
     }
 

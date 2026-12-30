@@ -35,11 +35,18 @@ final class AppModel {
     var exported: URL?
     var duration = 0.0
     var cues: [Cue] = []
+    // Each project keeps its own; the last choice is what a new one starts with.
     var captionStyle = CaptionStyle(rawValue: UserDefaults.standard.string(forKey: "captionStyle") ?? "") ?? .box {
-        didSet { UserDefaults.standard.set(captionStyle.rawValue, forKey: "captionStyle") }
+        didSet {
+            UserDefaults.standard.set(captionStyle.rawValue, forKey: "captionStyle")
+            save()
+        }
     }
     var captionFamily = UserDefaults.standard.string(forKey: "captionFamily") ?? Captions.defaultFamily {
-        didSet { UserDefaults.standard.set(captionFamily, forKey: "captionFamily") }
+        didSet {
+            UserDefaults.standard.set(captionFamily, forKey: "captionFamily")
+            save()
+        }
     }
     var videoAspect: CGFloat = 16.0 / 9
     var currentTime = 0.0
@@ -147,42 +154,204 @@ final class AppModel {
         return taken
     }
 
-    // MARK: Saved work
+    // MARK: Projects
 
-    private struct Saved: Codable {
-        let video, transcript: URL?
-        let clips: [Clip]
+    /// The open project, nil until a video has clips.
+    private(set) var project: Project?
+    /// The recent projects, for the File menu.
+    private(set) var recentProjects: [URL] = []
+    /// Counts projects opened, so the window can leave the start screen.
+    private(set) var opened = 0
+    /// Whether the projects screen is up.
+    private(set) var showingProjects = false
+
+    /// Sample-data runs and tests must never touch the real work.
+    private var remembers: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["BORESH_DEMO"] == nil && environment["XCTestConfigurationFilePath"] == nil
     }
-
-    /// Sample-data runs must never overwrite the real work.
-    private var remembers: Bool { ProcessInfo.processInfo.environment["BORESH_DEMO"] == nil }
     private var restoring = false
 
+    /// Writes every change to the project, which the first clips create.
     private func save() {
-        guard remembers, !restoring else { return }
-        let saved = Saved(video: videoURL, transcript: transcriptURL, clips: clips)
-        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: "work")
+        // Without clips there is nothing to keep, and an old project must not be emptied.
+        guard remembers, !restoring, let videoURL, !clips.isEmpty else { return }
+        let new = project == nil
+        var current = project ?? Project(folder: Project.freeFolder(for: videoURL), video: videoURL)
+        current.video = videoURL
+        current.transcript = transcriptURL
+        current.clips = clips
+        current.captionStyle = captionStyle
+        current.captionFamily = captionFamily
+        do {
+            try current.write()
+            project = current
+            if new { remember(current.folder) }
+        } catch {
+            status = "The project was not saved: \(error.localizedDescription)"
+        }
+    }
+
+    private func remember(_ folder: URL) {
+        RecentProjects.add(folder)
+        recentProjects = RecentProjects.list()
     }
 
     private func restore() {
-        guard remembers, let data = UserDefaults.standard.data(forKey: "work"),
+        guard remembers else { return }
+        recentProjects = RecentProjects.list()
+        if recentProjects.isEmpty {
+            moveOldWork()
+        } else if let latest = recentProjects.first,
+                  let found = try? Project.read(latest),
+                  FileManager.default.fileExists(atPath: found.video.path) {
+            show(found)
+        } else {
+            // Never ask for a missing video at launch; the card there offers to.
+            showingProjects = true
+        }
+    }
+
+    /// Before projects, the single piece of work was kept in the preferences.
+    private func moveOldWork() {
+        struct Saved: Decodable {
+            let video, transcript: URL?
+            let clips: [Clip]
+        }
+        guard let data = UserDefaults.standard.data(forKey: "work"),
               let saved = try? JSONDecoder().decode(Saved.self, from: data),
-              let video = saved.video, FileManager.default.fileExists(atPath: video.path) else { return }
+              let video = saved.video, !saved.clips.isEmpty,
+              FileManager.default.fileExists(atPath: video.path) else { return }
+        var old = Project(folder: Project.freeFolder(for: video), video: video,
+                          transcript: saved.transcript, clips: saved.clips,
+                          captionStyle: captionStyle, captionFamily: captionFamily)
+        do {
+            try FileManager.default.createDirectory(at: old.thumbnails, withIntermediateDirectories: true)
+            for name in saved.clips.compactMap(\.thumbnail) {
+                try? FileManager.default.copyItem(at: Thumbnail.oldFolder.appending(path: name),
+                                                  to: old.thumbnails.appending(path: name))
+            }
+            try old.write()
+        } catch {
+            status = "Your last work could not be made into a project: \(error.localizedDescription)"
+            return
+        }
+        UserDefaults.standard.removeObject(forKey: "work")
+        remember(old.folder)
+        show(old)
+    }
+
+    func chooseProject() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.boreshProject]
+        panel.directoryURL = Project.defaultFolder
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        open(project: url)
+    }
+
+    func open(project folder: URL) {
+        guard !busy else { return }
+        do {
+            var found = try Project.read(folder)
+            var relocated = false
+            if !FileManager.default.fileExists(atPath: found.video.path) {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.movie]
+                panel.message = "Where is \(found.video.lastPathComponent)?"
+                guard panel.runModal() == .OK, let video = panel.url else { return }
+                found.video = video
+                relocated = true
+            }
+            show(found)
+            if relocated { save() }
+            remember(folder)
+        } catch {
+            status = "Could not open \(folder.lastPathComponent): \(error.localizedDescription)"
+        }
+    }
+
+    private func show(_ found: Project) {
         restoring = true
         defer { restoring = false }
-        load(video: video)
-        transcriptURL = saved.transcript
-        clips = saved.clips
-        if let url = saved.transcript, let text = try? String(contentsOf: url, encoding: .utf8) {
+        load(video: found.video)
+        project = found
+        transcriptURL = found.transcript
+        captionStyle = found.captionStyle ?? captionStyle
+        captionFamily = found.captionFamily ?? captionFamily
+        clips = found.clips
+        exported = nil
+        download = .idle
+        showingProjects = false
+        opened += 1
+        if let url = found.transcript, let text = try? String(contentsOf: url, encoding: .utf8) {
             Task {
-                let length = try? await AVURLAsset(url: video).load(.duration).seconds
-                cues = Transcript.parse(text, duration: length ?? 0)
+                let length = try? await AVURLAsset(url: found.video).load(.duration).seconds
+                if project?.folder == found.folder { cues = Transcript.parse(text, duration: length ?? 0) }
             }
         }
         if let first = clips.first {
             select(first)
-            status = "\(clips.count) clip\(clips.count == 1 ? "" : "s") from last time"
+            status = "Opened \(found.name)."
         }
+    }
+
+    func showProjects() {
+        guard !busy else { return }
+        player.pause()
+        status = ""
+        showingProjects = true
+    }
+
+    func hideProjects() {
+        showingProjects = false
+    }
+
+    /// Puts a project wherever the user wants it.
+    func moveProject(_ folder: URL) {
+        guard !busy else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.boreshProject]
+        panel.nameFieldStringValue = folder.lastPathComponent
+        panel.directoryURL = folder.deletingLastPathComponent()
+        panel.prompt = "Move"
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        let isOpen = project?.folder.standardizedFileURL.path == folder.standardizedFileURL.path
+        do {
+            var moved = try isOpen ? project ?? Project.read(folder) : Project.read(folder)
+            try moved.move(to: destination)
+            if isOpen {
+                project = moved
+                restoring = true
+                transcriptURL = moved.transcript
+                restoring = false
+            }
+            remember(moved.folder)
+            status = "Project moved to \(destination.path)."
+        } catch {
+            status = "Moving failed: \(error.localizedDescription)"
+        }
+    }
+
+    func showInFinder(_ folder: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([folder])
+    }
+
+    func removeFromList(_ folder: URL) {
+        RecentProjects.remove(folder)
+        recentProjects = RecentProjects.list()
+    }
+
+    /// A recent project already made from this video.
+    private func projectFolder(for video: URL) -> URL? {
+        recentProjects.first {
+            (try? Project.read($0))?.video.standardizedFileURL.path == video.standardizedFileURL.path
+        }
+    }
+
+    func thumbnailURL(_ name: String) -> URL { thumbnailFolder.appending(path: name) }
+
+    private var thumbnailFolder: URL {
+        project?.thumbnails ?? URL.temporaryDirectory.appending(path: "boresh-thumbnails")
     }
 
     /// What the scrubber spans: the clip plus a quarter of its length each side.
@@ -241,7 +410,10 @@ final class AppModel {
                     if self?.download.running == true { self?.download = .running(step, fraction) }
                 }
             }
-            load(video: result.video)
+            // open(project:) does nothing while busy.
+            busy = false
+            if load(video: result.video) { return }
+            busy = true
             // Never leave the transcript of an earlier video beside this one.
             transcriptURL = result.transcript
             if let error = result.captionError {
@@ -260,7 +432,19 @@ final class AppModel {
         }
     }
 
-    private func load(video url: URL) {
+    /// Takes a new video, or reopens its project. True when a project was reopened.
+    @discardableResult
+    private func load(video url: URL) -> Bool {
+        if !restoring, let folder = projectFolder(for: url) {
+            open(project: folder)
+            if project?.folder == folder { return true }
+        }
+        // Leave the old project first, so nothing here is written into it.
+        if project != nil {
+            project = nil
+            transcriptURL = nil
+            cues = []
+        }
         videoURL = url
         clips = []
         selection = nil
@@ -278,6 +462,7 @@ final class AppModel {
             let shown = natural.applying(transform)
             if shown.width != 0 && shown.height != 0 { videoAspect = abs(shown.width / shown.height) }
         }
+        return false
     }
 
     func chooseTranscript() {
@@ -287,8 +472,9 @@ final class AppModel {
 
     private func load(transcript url: URL) {
         if download == .noCaptions { download = .idle }
-        transcriptURL = url
+        // Cleared first, so the old clips are not saved with the new transcript.
         clips = []
+        transcriptURL = url
         selection = nil
         status = ""
     }
@@ -359,9 +545,8 @@ final class AppModel {
             let frame = try await Thumbnail.frame(of: videoURL, at: time)
             let picture = try await ClipPicker.thumbnail(title: clip.title, clipText: spoken(in: clip), frame: frame)
             guard let i = clips.firstIndex(where: { $0.id == clip.id }) else { return }
-            clips[i].thumbnail = try Thumbnail.store(Thumbnail.finish(picture))
-            // Sample-data runs know nothing of the real clips' pictures.
-            if remembers { Thumbnail.prune(keeping: Set(clips.compactMap(\.thumbnail))) }
+            clips[i].thumbnail = try Thumbnail.store(Thumbnail.finish(picture), in: thumbnailFolder)
+            Thumbnail.prune(thumbnailFolder, keeping: Set(clips.compactMap(\.thumbnail)))
             status = "Thumbnail ready."
         } catch {
             status = "Thumbnail failed: \(error.localizedDescription)"
@@ -376,7 +561,7 @@ final class AppModel {
         panel.nameFieldStringValue = "\(videoURL.deletingPathExtension().lastPathComponent)-short-\(number)-thumbnail.jpg"
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         do {
-            try Data(contentsOf: Thumbnail.url(name)).write(to: destination, options: .atomic)
+            try Data(contentsOf: thumbnailURL(name)).write(to: destination, options: .atomic)
             status = "Saved \(destination.lastPathComponent)."
         } catch {
             status = "Saving failed: \(error.localizedDescription)"

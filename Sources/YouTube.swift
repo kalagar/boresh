@@ -116,7 +116,13 @@ enum YouTube {
         let name = fileName(title: info.title, id: info.id)
         let video = folder.appending(path: "\(name).mp4")
         if !FileManager.default.fileExists(atPath: video.path) {
-            try await fetchVideo(infoFile, to: video, in: work, progress: progress)
+            do {
+                try await fetchVideo(["--load-info-json", infoFile.path], to: video, in: work, progress: progress)
+            } catch where error.localizedDescription.contains("HTTP Error 403") {
+                // YouTube sometimes refuses a media link. Reading the video again gets new ones.
+                progress("YouTube refused the download, trying again…", nil)
+                try await fetchVideo(["--", url.absoluteString], to: video, in: work, progress: progress)
+            }
         }
 
         let transcriptFile = folder.appending(path: "\(name).txt")
@@ -143,17 +149,16 @@ enum YouTube {
 
     /// H.264 and AAC, because AVFoundation cannot read WebM. YouTube keeps them in
     /// separate files above 360p; they are joined here, so ffmpeg is not needed.
-    private static func fetchVideo(_ info: URL, to destination: URL, in work: URL,
+    private static func fetchVideo(_ source: [String], to destination: URL, in work: URL,
                                    progress: @escaping Progress) async throws {
         let list = work.appending(path: "files.txt")
         try await run([
-            "--load-info-json", info.path,
             "-f", "(bv[vcodec^=avc1][height<=1080],ba[ext=m4a])/b[ext=mp4]",
             "-o", "stream.%(format_id)s.%(ext)s",
             "--print-to-file", "after_move:filepath", list.path,
             "--newline", "--progress",
             "--progress-template", "download:boresh %(info.vcodec)s %(progress._percent_str)s",
-        ], in: work) { line in
+        ] + source, in: work) { line in
             let parts = line.split(separator: " ")
             guard parts.count == 3, parts[0] == "boresh",
                   let percent = Double(parts[2].dropLast()) else { return }

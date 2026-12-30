@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var model = AppModel()
+    @Bindable var model: AppModel
     @AppStorage("leftWidth") private var leftWidth = 340.0
     @AppStorage("rightWidth") private var rightWidth = 310.0
     @State private var windowWidth = 1280.0
@@ -24,7 +24,9 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            if startingOver || model.clips.isEmpty {
+            if model.showingProjects {
+                projects
+            } else if startingOver || model.clips.isEmpty {
                 StartView(model: model,
                           back: model.clips.isEmpty ? nil : { startingOver = false })
             } else {
@@ -54,6 +56,30 @@ struct ContentView: View {
         .ignoresSafeArea()
         .frame(minWidth: 1100, minHeight: 700)
         .onChange(of: model.clips.map(\.id)) { startingOver = false }
+        .onChange(of: model.opened) { startingOver = false }
+        // A project double-clicked in Finder.
+        .onOpenURL { model.open(project: $0) }
+    }
+
+    private var projects: some View {
+        ProjectsView(
+            folders: model.recentProjects, current: model.project?.folder, message: model.status,
+            newVideo: {
+                startingOver = true
+                model.hideProjects()
+            },
+            openOther: model.chooseProject,
+            open: { folder in
+                // The open project is only hidden, not read again.
+                if folder.standardizedFileURL.path == model.project?.folder.standardizedFileURL.path,
+                   !model.clips.isEmpty {
+                    startingOver = false
+                    model.hideProjects()
+                } else {
+                    model.open(project: folder)
+                }
+            },
+            move: model.moveProject, reveal: model.showInFinder, remove: model.removeFromList)
     }
 
     private var mainWindow: some View {
@@ -139,6 +165,13 @@ struct ContentView: View {
     // MARK: Clips
 
     private var brand: some View {
+        Button { model.showProjects() } label: { logo }
+            .help("All projects")
+            .accessibilityLabel("All projects")
+            .disabled(model.busy)
+    }
+
+    private var logo: some View {
         Image("Logo")
             .resizable()
             .scaledToFit()
@@ -146,7 +179,6 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12).padding(.bottom, 8)
             .padding(.top, 36)  // below the window buttons
-            .accessibilityLabel("Boresh")
     }
 
     private var clipList: some View {
@@ -267,7 +299,7 @@ struct ContentView: View {
             if let clip = model.selectedClip {
                 HStack(alignment: .top, spacing: 12) {
                     PostTextView(clip: clip, busy: model.busy) { Task { await model.writePostText() } }
-                    ThumbnailView(file: clip.thumbnail.map(Thumbnail.url), busy: model.busy,
+                    ThumbnailView(file: clip.thumbnail.map(model.thumbnailURL), busy: model.busy,
                                   started: model.thumbnailInProgress.flatMap { $0.clip == clip.id ? $0.started : nil },
                                   generate: { Task { await model.makeThumbnail() } },
                                   download: model.downloadThumbnail)

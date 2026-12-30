@@ -47,12 +47,17 @@ struct StartView: View {
             }
             .font(.system(size: 12))
             .frame(minHeight: 32)
-            if let back {
-                Button("Back to clips", action: back)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                    .disabled(model.busy)
+            HStack(spacing: 20) {
+                if let back {
+                    Button("Back to clips", action: back)
+                }
+                if !model.recentProjects.isEmpty {
+                    Button("All projects") { model.showProjects() }
+                }
             }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Theme.accent)
+            .disabled(model.busy)
         }
         .frame(width: 440)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

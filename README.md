@@ -69,6 +69,19 @@ none, choose a transcript file yourself.
 YouTube changes often: if downloads start failing, run `brew upgrade yt-dlp`.
 YouTube's terms restrict downloading, so use it for videos you have the right to.
 
+## Projects
+
+Each video becomes a project once its clips are found, so you can come back and
+export the others. Changes are saved as you make them. Projects start in
+`Movies/Boresh/Projects`; **File → Move Project…** puts one anywhere you like.
+
+Click the logo (or **File → All Projects**) to see every project. **File → Open
+Project…** opens one that is not listed.
+
+A project is one `.boresh` file in Finder, holding the clips, their framing and
+captions, the transcript and the thumbnails. The video itself is not copied: if
+Boresh cannot find it, it asks where it is.
+
 ## Transcript format
 
 A text file with the start time and the words on the same line:

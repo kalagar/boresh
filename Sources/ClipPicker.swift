@@ -8,7 +8,7 @@ struct Clip: Identifiable, Equatable, Codable {
     var reason: String
     /// Text to post with the short. Optional, so work saved without it still loads.
     var postDescription: String?
-    /// File name of the generated picture in `Thumbnail.folder`.
+    /// File name of the generated picture in the project's thumbnails folder.
     var thumbnail: String?
     /// 0 shows the whole frame; 1 zooms until it covers the 9:16 canvas.
     var zoom = 0.0

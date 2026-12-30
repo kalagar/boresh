@@ -11,6 +11,22 @@ targets:
       - Sources
       - path: experiments/clip-pick
         buildPhase: resources
+    # Makes a .boresh folder show and open as one file.
+    info:
+      path: Boresh-Info.plist
+      properties:
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.kalagar.boresh.project
+            UTTypeDescription: Boresh Project
+            UTTypeConformsTo: [com.apple.package]
+            UTTypeTagSpecification:
+              public.filename-extension: [boresh]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Boresh Project
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSTypeIsPackage: true
+            LSItemContentTypes: [com.kalagar.boresh.project]
     scheme:
       testTargets: [BoreshTests]
     settings:
