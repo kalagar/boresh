@@ -44,19 +44,18 @@ enum Thumbnail {
     }
 
     /// One is picked for each drawing: left to itself, Codex repeats the portrait's pose.
+    /// Only the head turn and the hands: an expression here would change the face.
     static let poses = [
-        "facing the viewer, pointing up at the title with one hand, eyebrows raised",
-        "chin resting on one hand, eyes up, thinking",
-        "both palms open in a shrug, puzzled",
-        "arms crossed, head slightly tilted, confident smile",
-        "leaning towards the viewer, eyes wide, surprised",
-        "one index finger raised, explaining, mouth slightly open",
-        "typing on a laptop, glancing up at the viewer",
-        "three-quarter view, pointing sideways at the supporting graphic",
-        "one hand on the forehead, worried",
-        "thumbs up, big smile",
-        "holding a coffee mug, one eyebrow raised, sceptical",
-        "waving, laughing",
+        "head and eyes straight to the viewer, one hand pointing up at the title",
+        "head and eyes straight to the viewer, chin resting on one hand",
+        "head and eyes straight to the viewer, both palms open in a shrug",
+        "head and eyes straight to the viewer, arms crossed",
+        "head and eyes straight to the viewer, one index finger raised",
+        "head and eyes straight to the viewer, one thumb up",
+        "head slightly down, eyes up to the viewer, hands typing on a laptop",
+        "head slightly tilted, eyes to the viewer, one hand touching the beard",
+        "head and eyes up towards the title, holding a coffee mug",
+        "head and eyes towards the supporting graphic, one hand pointing at it",
     ]
 
     /// The picture scaled and cropped about its centre to 1080x1920, at the origin.

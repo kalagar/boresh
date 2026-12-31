@@ -126,8 +126,9 @@ Boresh cannot find it, it asks where it is.
 To have every thumbnail show you and follow your brand, put these in
 `~/Library/Application Support/Boresh/brand/`:
 
-- `portrait.png`, a photo of you from the chest up. Codex draws a new Memoji-style
-  avatar of you from it for each thumbnail, in a pose picked at random;
+- `portrait.png`, your avatar or a photo of you from the chest up. Codex keeps the
+  face, hair, beard, clothes and style, and changes only the head turn and hands,
+  picked at random for each thumbnail;
 - one or more `.md` brand guides.
 
 Links to files kept elsewhere work too. Without the folder, thumbnails are drawn
