@@ -136,20 +136,26 @@ extension AppModel {
             }
             let time = Calendar.current.dateComponents([.hour, .minute], from: draft.post.publishAt)
             UserDefaults.standard.set((time.hour ?? 11) * 60 + (time.minute ?? 0), forKey: Self.timeKey)
+            // Marked before the wait below, so quitting during it does not lose the mark.
+            if let i = clips.firstIndex(where: { $0.id == draft.clip.id }) {
+                clips[i].upload = Clip.Upload(video: id, publishAt: draft.post.publishAt)
+            }
             // The video is on YouTube now, so a refused thumbnail must not read as a
             // failed share: trying again would upload it twice.
             var warning: String?
             if let name = draft.clip.thumbnail {
                 do {
+                    startProgress("Waiting for YouTube to process")
+                    status = "Waiting for YouTube to process, then sending the thumbnail."
+                    if try await !YouTubeShare.waitUntilProcessed(id, access: access) {
+                        warning = "YouTube is still processing, so check the thumbnail in Studio."
+                    }
                     try await YouTubeShare.setThumbnail(thumbnailURL(name), video: id, access: access)
                 } catch {
                     warning = "The thumbnail was not set. \(error.localizedDescription)"
                 }
             } else {
                 warning = "No thumbnail was sent: this clip has none."
-            }
-            if let i = clips.firstIndex(where: { $0.id == draft.clip.id }) {
-                clips[i].upload = Clip.Upload(video: id, publishAt: draft.post.publishAt)
             }
             share = nil
             scheduled = Scheduled(video: id, publishAt: draft.post.publishAt, warning: warning)

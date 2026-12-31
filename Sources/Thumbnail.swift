@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreImage
-import Vision
 
 /// The thumbnail pictures: the frame Codex starts from and the file kept for a clip.
 enum Thumbnail {
@@ -44,33 +43,21 @@ enum Thumbnail {
         try jpeg(cover(data))
     }
 
-    /// Puts the person in `portrait` over Codex's picture, across the full width at
-    /// the bottom. Their pixels are only cut out and scaled, never redrawn, so
-    /// the face stays exactly as photographed.
-    static func addPortrait(_ portrait: Data, to picture: Data) throws -> Data {
-        let request = VNGenerateForegroundInstanceMaskRequest()
-        let handler = VNImageRequestHandler(data: portrait)
-        try handler.perform([request])
-        guard let found = request.results?.first else {
-            throw BoreshError("No person was found in portrait.png.")
-        }
-        let photo = CIImage(data: portrait, options: [.applyOrientationProperty: true])
-        let mask = CIImage(cvPixelBuffer: try found.generateScaledMaskForImage(
-            forInstances: found.allInstances, from: handler))
-        guard let photo else { throw BoreshError("portrait.png could not be read.") }
-        // Pull the edge in, so none of the photo's backdrop shows as a halo.
-        let trimmed = mask.clampedToExtent()
-            .applyingFilter("CIMorphologyMinimum", parameters: [kCIInputRadiusKey: 3])
-            .applyingGaussianBlur(sigma: 1)
-            .cropped(to: mask.extent)
-        let cutout = photo.applyingFilter("CIBlendWithMask", parameters: [
-            kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: trimmed])
-            .cropped(to: photo.extent)
-        let scale = VerticalExport.size.width / cutout.extent.width
-        let person = cutout.transformed(by: .init(scaleX: scale, y: scale))
-        let background = try cover(picture)
-        return try jpeg(person.composited(over: background).cropped(to: background.extent))
-    }
+    /// One is picked for each drawing: left to itself, Codex repeats the portrait's pose.
+    static let poses = [
+        "facing the viewer, pointing up at the title with one hand, eyebrows raised",
+        "chin resting on one hand, eyes up, thinking",
+        "both palms open in a shrug, puzzled",
+        "arms crossed, head slightly tilted, confident smile",
+        "leaning towards the viewer, eyes wide, surprised",
+        "one index finger raised, explaining, mouth slightly open",
+        "typing on a laptop, glancing up at the viewer",
+        "three-quarter view, pointing sideways at the supporting graphic",
+        "one hand on the forehead, worried",
+        "thumbs up, big smile",
+        "holding a coffee mug, one eyebrow raised, sceptical",
+        "waving, laughing",
+    ]
 
     /// The picture scaled and cropped about its centre to 1080x1920, at the origin.
     private static func cover(_ data: Data) throws -> CIImage {

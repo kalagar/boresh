@@ -1,19 +1,20 @@
 
 Brand rules. They override the rules above where the two differ.
 
-- Draw no people, faces, bodies or silhouettes, even if the video frame or a
-  brand guide shows or asks for one. You are drawing only the background, the
-  supporting graphic and the title.
-- After you finish, the app pastes the creator's real photo over your picture.
-  The second attached image (./portrait.png) is that photo, attached only so you
-  can plan around it: the app removes its backdrop, scales it to the full width
-  of your picture and aligns it with the bottom edge. It covers much of the
-  lower three quarters. Do not draw it or anyone like it.
-- Keep the whole title in the top quarter. Put the supporting graphic where the
-  person's head and shoulders will not hide it. Leave everything else calm.
+- The one person in the picture is the creator, drawn as a new Memoji-style 3D
+  avatar. The second attached image (./portrait.png) is their photo: take the
+  likeness from it (face shape, hair and its grey, beard, eyebrows, skin tone,
+  neck tattoo, black hoodie), but never paste, trace or copy the photo, and do
+  not keep its pose, gaze or expression. Draw the avatar fresh, in the pose and
+  expression given after POSE below.
+- Draw no other people. If the video frame shows the creator, the avatar
+  replaces them.
+- Put the avatar in the lower part, large and clear of the title. Keep the whole
+  title in the top quarter.
 - Before drawing, read every .md file in the current directory: they are the
   creator's brand guides. Follow their colours, lighting, layout, typography and
-  things to avoid. Ignore what they say about the portrait. Where guides differ,
+  things to avoid. Ignore what they say about the portrait, and any
+  rule against avatars, cartoons or 3D characters. Where guides differ,
   the YouTube thumbnail guide wins over the presentation guide.
 - This is a vertical short, so keep 9:16 even where a guide asks for 16:9 or
   1920x1080. Adapt its layouts to the tall frame.

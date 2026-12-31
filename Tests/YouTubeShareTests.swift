@@ -86,6 +86,18 @@ final class YouTubeShareTests: XCTestCase {
         XCTAssertEqual(id, "abc123")
     }
 
+    func testWaitsForProcessing() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FakeYouTube.self]
+        let session = URLSession(configuration: configuration)
+        let done = try await YouTubeShare.waitUntilProcessed("abc123", access: "token", session: session,
+                                                             every: .zero, tries: 2)
+        XCTAssertTrue(done)
+        let refused = try await YouTubeShare.waitUntilProcessed("abc123", access: "stale", session: session,
+                                                                every: .zero, tries: 2)
+        XCTAssertFalse(refused)
+    }
+
     func testSetsTheThumbnail() async throws {
         let file = URL.temporaryDirectory.appending(path: "boresh-test-\(UUID().uuidString).jpg")
         try Data("picture".utf8).write(to: file)
@@ -114,7 +126,8 @@ private final class FakeYouTube: URLProtocol {
         let response = HTTPURLResponse(url: request.url!, statusCode: authorized ? 200 : 401,
                                        httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data((starting ? "" : #"{"id":"abc123"}"#).utf8))
+        client?.urlProtocol(self, didLoad: Data((starting ? "" : request.url?.query?.contains("processingDetails") == true
+            ? #"{"items":[{"processingDetails":{"processingStatus":"succeeded"}}]}"# : #"{"id":"abc123"}"#).utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 }

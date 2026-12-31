@@ -267,6 +267,33 @@ enum YouTubeShare {
         }
     }
 
+    /// Waits until YouTube has processed an upload: a Short can drop a thumbnail
+    /// set before that. False when it is still not done after all the tries.
+    static func waitUntilProcessed(_ video: String, access: String, session: URLSession = .shared,
+                                   every pause: Duration = .seconds(10), tries: Int = 90) async throws -> Bool {
+        struct Answer: Decodable {
+            struct Item: Decodable {
+                struct Details: Decodable { let processingStatus: String }
+                let processingDetails: Details?
+            }
+            let items: [Item]
+        }
+        var address = URLComponents(string: "https://www.googleapis.com/youtube/v3/videos")!
+        address.queryItems = [URLQueryItem(name: "part", value: "processingDetails"),
+                              URLQueryItem(name: "id", value: video)]
+        var request = URLRequest(url: address.url!)
+        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+        for _ in 0..<tries {
+            // A failed question is asked again, not reported: the video is up.
+            if let (data, response) = try? await session.data(for: request),
+               (try? check(response, data)) != nil,
+               let answer = try? JSONDecoder().decode(Answer.self, from: data),
+               answer.items.first?.processingDetails?.processingStatus == "succeeded" { return true }
+            try await Task.sleep(for: pause)
+        }
+        return false
+    }
+
     /// Puts a JPEG on an uploaded video. YouTube allows this only on channels
     /// that have verified a phone number.
     static func setThumbnail(_ picture: URL, video: String, access: String,

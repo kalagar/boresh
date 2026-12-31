@@ -84,6 +84,8 @@ YouTube's terms restrict downloading, so use it for videos you have the right to
 goes public at the time you pick (tomorrow at 11:00 at first, then your last
 time). The clip's thumbnail, if you made one, goes with it; YouTube accepts it
 only from channels verified with a phone number (<https://www.youtube.com/verify>).
+Boresh waits for YouTube to finish processing before sending it, which can take
+a few minutes.
 
 A shared clip is marked in the list: a yellow check with its date and time while
 scheduled, and a green one once YouTube reports it public (checked when you open
@@ -124,8 +126,8 @@ Boresh cannot find it, it asks where it is.
 To have every thumbnail show you and follow your brand, put these in
 `~/Library/Application Support/Boresh/brand/`:
 
-- `portrait.png`, a photo of you from the chest up. Boresh cuts you out and pastes
-  you across the bottom, so your face is never redrawn; Codex draws the rest;
+- `portrait.png`, a photo of you from the chest up. Codex draws a new Memoji-style
+  avatar of you from it for each thumbnail, in a pose picked at random;
 - one or more `.md` brand guides.
 
 Links to files kept elsewhere work too. Without the folder, thumbnails are drawn

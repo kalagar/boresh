@@ -83,14 +83,14 @@ enum ClipPicker {
             let brand = try Thumbnail.copyBrand(to: dir)
             let images = brand.isEmpty ? "frame.jpg" : "frame.jpg portrait.png"
             let rules = brand.isEmpty ? "" : try prompt("thumbnail-brand-prompt")
+                + "\nPOSE: \(Thumbnail.poses.randomElement()!)\n\n"
             try await run("-i \(images) -s workspace-write -o answer.txt", in: dir,
                           input: prompt("thumbnail-prompt") + rules + "TITLE: \(title)\n\nSUBTITLES:\n\(clipText)")
             guard let picture = try? Data(contentsOf: dir.appending(path: "thumbnail.png")) else {
                 let answer = (try? String(contentsOf: dir.appending(path: "answer.txt"), encoding: .utf8)) ?? ""
                 throw BoreshError("Codex made no thumbnail. \(answer.suffix(300))")
             }
-            guard !brand.isEmpty else { return picture }
-            return try Thumbnail.addPortrait(Data(contentsOf: dir.appending(path: "portrait.png")), to: picture)
+            return picture
         }
     }
 
